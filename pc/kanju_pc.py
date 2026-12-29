@@ -125,17 +125,32 @@ def _find_java():
 
 
 def _sync_assets():
-    """打包运行时，把包内 assets 拷一份到 app_data\\assets（Java 只认 app_data\\assets 或它的上一级）。"""
+    """把 assets 同步到 app_data\\assets（Java 只认 app_data\\assets 或它的上一级）。
+
+    2026-12-29：以前只「目标不存在」才拷 —— 改完 index.html 源码再跑，
+    Java 读到的还是 app_data 里的旧副本（短剧的新界面一直不生效）。
+    现在比大小和 mtime，源更新了就覆盖。
+    """
     try:
         src = os.path.join(RES, "assets")
         dst = os.path.join(DATA, "assets")
-        if os.path.isdir(src) and not os.path.exists(os.path.join(dst, "index.html")):
-            os.makedirs(dst, exist_ok=True)
-            import shutil
-            for f in os.listdir(src):
-                s0 = os.path.join(src, f)
-                if os.path.isfile(s0):
-                    shutil.copy2(s0, os.path.join(dst, f))
+        if not os.path.isdir(src):
+            return
+        os.makedirs(dst, exist_ok=True)
+        import shutil
+        for f in os.listdir(src):
+            s0 = os.path.join(src, f)
+            if not os.path.isfile(s0) or ".bak" in f or f.endswith(".pyc"):
+                continue
+            d0 = os.path.join(dst, f)
+            try:
+                if os.path.exists(d0) and os.path.getsize(d0) == os.path.getsize(s0) \
+                        and os.path.getmtime(d0) >= os.path.getmtime(s0):
+                    continue
+            except Exception:
+                pass
+            shutil.copy2(s0, d0)
+            log("assets 已同步: %s" % f)
     except Exception:
         pass
 
