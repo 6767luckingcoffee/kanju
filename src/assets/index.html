@@ -658,6 +658,24 @@ body.libmode #scroller{overflow-y:hidden}
 #epLineBox .elh{font-size:12px;opacity:.78;margin-bottom:6px}
 #epLines{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch}
 #epLines .lchip{flex:0 0 auto;white-space:nowrap}
+
+/* ===== 2026-12-29 短剧改版：上滑换下一集 + 选集抽屉 ===== */
+#shTop #shEps{margin-left:auto;font-size:12.5px;color:#fff;padding:5px 11px;border-radius:3px;
+  background:rgba(255,255,255,.16);flex:0 0 auto;line-height:1.2}
+#shTop #shEps:active{background:rgba(255,255,255,.3)}
+#shTop #shIdx{margin-left:8px;font-size:12px}
+#shEpsMask{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.6);display:none}
+#shEpsMask.on{display:block}
+#shEpsDrawer{position:fixed;left:0;right:0;bottom:0;z-index:141;max-height:64vh;
+  background:#161b26;border-radius:18px 18px 0 0;border-top:1px solid #2c3646;
+  transform:translate3d(0,110%,0);transition:transform .38s var(--spring);
+  display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(0,0,0,.7)}
+#shEpsDrawer.on{transform:translate3d(0,0,0)}
+#shEpsDrawer .hd{padding:15px 16px 11px;display:flex;align-items:center;gap:8px;
+  border-bottom:1px solid rgba(44,54,70,.7)}
+#shEpsDrawer .hd b{font-size:15px;color:#f6f3ee;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shEpsDrawer .hd .x{color:var(--mut);font-size:16px;padding:4px 8px}
+#shEpsDrawer .bd{overflow-y:auto;padding:14px 16px calc(var(--sab) + 20px);-webkit-overflow-scrolling:touch}
 </style>
 </head>
 <body class="home">
@@ -773,12 +791,18 @@ body.libmode #scroller{overflow-y:hidden}
 <div id="shv">
   <video id="shVid" playsinline webkit-playsinline></video>
   <div id="shSpin"><div class="spinring"></div></div>
-  <div id="shTop"><div class="bk" id="shBack">‹</div><b>短剧</b><span id="shIdx"></span></div>
+  <div id="shTop"><div class="bk" id="shBack">‹</div><b>短剧</b><span id="shIdx"></span><span id="shEps">选集</span></div>
   <div id="shMeta"><b id="shName">—</b><small id="shSub">—</small>
     <div id="shProg"><div class="pt"><div class="pf" id="shPF"></div><div class="pk" id="shPK"></div></div>
       <div class="ptm"><span id="shTC">00:00</span><span id="shTD">00:00</span></div></div>
   </div>
-  <div id="shHint" style="display:none">上滑看下一部</div>
+  <div id="shHint" style="display:none">上滑看下一集</div>
+</div>
+<!-- 短剧选集抽屉（独立于播放页的 #epDrawer） -->
+<div id="shEpsMask"></div>
+<div id="shEpsDrawer">
+  <div class="hd"><b id="shEpsTitle">选集</b><div class="x" id="shEpsClose">✕</div></div>
+  <div class="bd"><div class="epgrid" id="shEpsGrid"></div></div>
 </div>
 
 <!-- ============ 播放页 ============ -->
@@ -3715,6 +3739,7 @@ $('akIn').addEventListener('keydown',function(e){ if(e.key==='Enter'){ this.blur
    返回键（原生调用）
    ============================================================ */
 window.__back=function(){
+  if($('shEpsDrawer').classList.contains('on')){ shEpsClose(); return true }
   if($('shv').classList.contains('on')){ closeShort(); return true }
   /* 层级从最上面那层开始退：遥控面板 > 选集抽屉 > 播放页 > 详情页 > 首页 */
   var cp=document.getElementById('castPanel');
@@ -4018,12 +4043,12 @@ if(cpRow) cpRow.addEventListener('click',function(e){
 /* ============================================================
    短剧：竖屏全屏 · 上滑换一部（仿抖音 / 红果）
    ============================================================ */
-var SH={list:[],i:0,hls:null,load:0,on:false,playing:false};
+var SH={list:[],i:0,eps:[],ei:0,hls:null,load:0,on:false,playing:false,baseSub:'',fail:0};
 /* 只有「画面还没出来」时才显示上滑提示；出画面就收掉（用户 2026-12-26 要求） */
 function shHintShow(on,text){
   var h=$('shHint'); if(!h) return;
   if(!on){ h.style.display='none'; return }
-  h.textContent=text||'\u4e0a\u6ed1\u770b\u4e0b\u4e00\u90e8';
+  h.textContent=text||'\u4e0a\u6ed1\u770b\u4e0b\u4e00\u96c6';
   h.style.display='block'; h.style.opacity='1';
 }
 var SHC={cats:null,key:'shorts',list:[],gen:0,kw:''};
@@ -4107,19 +4132,20 @@ function shSearch(kw){
   });
 }
 
-/* 点封面 → 从这个列表开播（上滑就是列表里的下一部） */
+/* ===== 竖屏短剧：一部剧 = 一条集列表，上滑换「下一集」，滑到头才换下一部 ===== */
 function openShort(list, idx){
-  SH.list=list||[]; SH.i=idx||0;
+  SH.list=list||[]; SH.i=idx||0; SH.eps=[]; SH.ei=0;
   if(!SH.list.length) return;
   SH.on=true; $('shv').classList.add('on');
   document.body.classList.add('fs');
   /* 短剧必须**竖屏**：lock(true) 是横屏（普通播放页那样），这里传 false */
   nat('lock',false); nat('fullscreen',true);
-  shPlay(SH.i);
+  shLoad(0);
 }
 
 function closeShort(){
   SH.on=false; SH.load++; SH.playing=false; shHintShow(false);
+  shEpsClose();
   if(window.__shProgReset) window.__shProgReset();
   $('shv').classList.remove('on');
   try{ if(SH.hls){ SH.hls.destroy(); SH.hls=null } }catch(e){}
@@ -4133,27 +4159,97 @@ function closeShort(){
   showHome(); setLibMode(false); recShow(true);
 }
 
-function shPlay(k){
-  if(!SH.list.length) return;
-  if(k<0) k=0;
-  if(k>=SH.list.length){ k=SH.list.length-1; }
-  SH.i=k;
-  var v=SH.list[k];
+/* 顶部：第几集 / 共几集 + 选集按钮；底部：剧名 + 集名 */
+function shPaintIdx(){
+  var n=SH.eps.length||0, ei=SH.ei||0;
+  $('shIdx').textContent = n ? ('\u7b2c'+(ei+1)+' / '+n+'\u96c6') : '';
+  var e=$('shEps');
+  if(e){ e.style.display = n>0 ? '' : 'none'; e.textContent = n>1 ? ('\u9009\u96c6 '+n) : '\u9009\u96c6'; }
+  var nm=SH.eps.length? (SH.eps[ei]&&SH.eps[ei].name)||('第'+(ei+1)+'集') : '';
+  $('shSub').textContent = (SH.baseSub?SH.baseSub+' \u00b7 ':'') + (nm||'\u77ed\u5267');
+  if($('shEpsDrawer').classList.contains('on')) shPaintEpsGrid();
+}
+
+/* 取某一部的线路/集表（line 固定 0，和手机端详情页一致） */
+function shLoad(keepEi){
+  if(!SH.list.length || !SH.list[SH.i]) return;
+  var v=SH.list[SH.i];
   $('shName').textContent=v.name||'\u2014';
-  var sub=[v.cat||v.type||'', v.year||'', (v.eps? v.eps+'\u96c6':'')].filter(Boolean).join(' \u00b7 ');
-  $('shSub').textContent=sub||'\u77ed\u5267';
-  $('shIdx').textContent=(k+1)+' / '+SH.list.length;
+  SH.baseSub=[v.cat||v.type||'', v.year||''].filter(Boolean).join(' \u00b7 ');
+  SH.eps=[]; SH.ei=keepEi||0;
   $('shSpin').style.display='block';
-  SH.playing=false; shHintShow(true);   /* 还没出画面 → 给个「上滑看下一部」 */
+  SH.playing=false; shHintShow(true); SH.fail=0;
   if(window.__shProgReset) window.__shProgReset();
+  shPaintIdx();
   var my=++SH.load;
   api('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line=0',function(j){
     if(my!==SH.load||!SH.on) return;
-    if(!j||!j.eps||!j.eps.length){ if(k+1<SH.list.length) shPlay(k+1); return; }
-    var ep=j.eps[0];
-    shStart(ep.proxy||ep.u, my);
+    if(!j||!j.eps||!j.eps.length){ shNextVod(my); return }
+    SH.eps=j.eps;
+    SH.ei=Math.max(0,Math.min(SH.ei,SH.eps.length-1));
+    shPaintIdx();
+    shStartEp(my);
   });
 }
+
+function shStartEp(my){
+  var ep=SH.eps[SH.ei]; if(!ep) return;
+  shPaintIdx();
+  shStart(ep.proxy||ep.u, my);
+}
+
+/* 换集：ei 越界 → 上滑到末集之后自动进下一部，下滑到第 1 集之前回上一部 */
+function shPlayEp(ei){
+  if(!SH.on || !SH.list.length) return;
+  if(ei<0){ shPrevVod(); return }
+  if(ei>=SH.eps.length){ shNextVod(); return }
+  SH.ei=ei; SH.fail=0;
+  shPaintIdx();
+  $('shSpin').style.display='block';
+  SH.playing=false; shHintShow(true);
+  if(window.__shProgReset) window.__shProgReset();
+  var my=++SH.load;
+  shStartEp(my);
+}
+
+function shNextVod(my){
+  if(my && my!==SH.load) return;
+  if(SH.i+1>=SH.list.length){ toast2('\u5df2\u7ecf\u662f\u6700\u540e\u4e00\u90e8',1400); return }
+  SH.i++; shLoad(0);
+}
+function shPrevVod(){
+  if(SH.i-1<0){ toast2('\u5df2\u7ecf\u662f\u7b2c\u4e00\u90e8',1400); return }
+  SH.i--; shLoad(0);
+}
+/* 一步：往上滑(+1)=下一集，往下滑(-1)=上一集 */
+function shStep(d){
+  if(!SH.on) return;
+  if(d>0){
+    if(SH.ei+1<SH.eps.length) shPlayEp(SH.ei+1); else shNextVod();
+  }else{
+    if(SH.ei>0) shPlayEp(SH.ei-1); else shPrevVod();
+  }
+}
+
+/* 选集抽屉（短剧自己的，和播放页那个互不影响） */
+function shPaintEpsGrid(){
+  var h='';
+  for(var i=0;i<SH.eps.length;i++){
+    h+='<div class="ep'+(i===SH.ei?' cur':'')+'" data-se="'+i+'">'+esc(SH.eps[i].name||('\u7b2c'+(i+1)+'\u96c6'))+'</div>';
+  }
+  $('shEpsGrid').innerHTML=h;
+  $('shEpsTitle').textContent=(SH.list[SH.i]?SH.list[SH.i].name:'')+' \u00b7 \u5171'+SH.eps.length+'\u96c6';
+  try{
+    var cur=$('shEpsGrid').querySelector('.ep.cur');
+    if(cur && cur.scrollIntoView) cur.scrollIntoView({block:'center'});
+  }catch(e){}
+}
+function shEpsOpen(){
+  if(!SH.eps.length){ toast2('\u8fd8\u6ca1\u53d6\u5230\u96c6\u8868',1200); return }
+  shPaintEpsGrid();
+  $('shEpsDrawer').classList.add('on'); $('shEpsMask').classList.add('on');
+}
+function shEpsClose(){ $('shEpsDrawer').classList.remove('on'); $('shEpsMask').classList.remove('on') }
 
 function shStart(url,my){
   var v=$('shVid');
@@ -4168,15 +4264,31 @@ function shStart(url,my){
       v.play().catch(function(){});
     });
     SH.hls.on(Hls.Events.ERROR,function(e,d){
-      if(d&&d.fatal&&my===SH.load){ $('shSpin').style.display='none'; if(SH.i+1<SH.list.length) shPlay(SH.i+1); }
+      if(d&&d.fatal&&my===SH.load){ $('shSpin').style.display='none';
+        /* 连续几集都拉不起来就别死循环：直接跳下一部 */
+        SH.fail=(SH.fail||0)+1;
+        if(SH.fail>3){ SH.fail=0; shNextVod(); } else shStep(1);
+      }
     });
   }else{
     v.src=url;
-    v.onloadedmetadata=function(){ $('shSpin').style.display='none'; v.play().catch(function(){}) };
+    v.onloadedmetadata=function(){ if(my!==SH.load) return; $('shSpin').style.display='none'; v.play().catch(function(){}) };
     v.load();
   }
 }
 
+
+/* 选集抽屉的事件 */
+$('shEps').addEventListener('click',function(e){ e.stopPropagation(); shEpsOpen() });
+$('shEpsClose').addEventListener('click',shEpsClose);
+$('shEpsMask').addEventListener('click',shEpsClose);
+$('shEpsGrid').addEventListener('click',function(e){
+  var t=e.target.closest('.ep'); if(!t) return;
+  var i=+t.getAttribute('data-se'); if(isNaN(i)) return;
+  shEpsClose();
+  if(i!==SH.ei) shPlayEp(i);
+});
+$('shEpsDrawer').addEventListener('touchmove',function(e){ e.stopPropagation() },{passive:true});
 
 /* 短剧列表页：左侧分类 + 搜索框 + 卡片点击 */
 $('shSide').addEventListener('click',function(e){
@@ -4201,11 +4313,12 @@ $('shGrid').addEventListener('click',function(e){
 });
 
 $('shBack').addEventListener('click',closeShort);
-$('shVid').addEventListener('ended',function(){ shPlay(SH.i+1) });
+/* 一集放完 → 自动下一集（不是下一部） */
+$('shVid').addEventListener('ended',function(){ shStep(1) });
 /* 首帧渲染出来了（playing）= 收掉上滑提示，之后不再显示 */
 $('shVid').addEventListener('playing',function(){ SH.playing=true; shHintShow(false) });
 
-/* 手势：上滑下一部 / 下滑上一部 / 轻点暂停·继续 */
+/* 手势：上滑下一集 / 下滑上一集 / 轻点暂停·继续 / 长按 2 倍速 */
 (function(){
   var sv=$('shv'), y0=0, x0=0, t0=0, moved=false, lp=null, lpHit=false;
   function endLp(){
@@ -4215,6 +4328,7 @@ $('shVid').addEventListener('playing',function(){ SH.playing=true; shHintShow(fa
     shHintShow(!SH.playing);
   }
   sv.addEventListener('touchstart',function(e){
+    if(e.target.closest && e.target.closest('#shEpsDrawer,#shEpsMask,#shProg,#shTop')) return;
     var t=e.touches[0]; y0=t.clientY; x0=t.clientX; t0=Date.now(); moved=false; lpHit=false;
     /* 长按 450ms 未松手未滑动 → 2 倍速 */
     lp=setTimeout(function(){
@@ -4238,7 +4352,7 @@ $('shVid').addEventListener('playing',function(){ SH.playing=true; shHintShow(fa
     y0=0;
     if(wasLong) return;              /* 刚才是长按 2 倍速，抬手什么都不做 */
     if(Math.abs(dy)>Math.abs(dx) && Math.abs(dy)>60){
-      if(dy>0) shPlay(SH.i-1); else shPlay(SH.i+1);
+      shStep(dy>0?-1:1);
       return;
     }
     if(!moved && ms<320){
@@ -4247,7 +4361,8 @@ $('shVid').addEventListener('playing',function(){ SH.playing=true; shHintShow(fa
     }
   },{passive:true});
 })();
-
+window.shStep=shStep; window.shPlayEp=shPlayEp; window.shNextVod=shNextVod;
+window.shPrevVod=shPrevVod; window.shEpsOpen=shEpsOpen; window.shEpsClose=shEpsClose;
 
 /* 短剧进度条：可直接拖 / 在条上滑（2026-12-26） */
 (function(){

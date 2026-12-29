@@ -140,8 +140,34 @@ def _sync_assets():
         pass
 
 
+# 本次进程拉起的 java 句柄：关窗口要一并带走。
+# 不带走的话 8686 会被孤儿 java 一直占着（上次桌面那个文件夹删不掉就是它占着 dll）。
+_BACKEND = []
+
+
+def stop_backend(wait_s=5.0):
+    """关窗口时停掉本次拉起的后端；不是本进程拉起的（比如用户手动起的）不动它。"""
+    for p in list(_BACKEND):
+        try:
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=wait_s)
+                except Exception:
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        try:
+            _BACKEND.remove(p)
+        except Exception:
+            pass
+
+
 def ensure_backend():
-    """后台没起就拉起来；后台常驻，关窗口也不退。"""
+    """后台没起就拉起来。"""
     if port_open(PORT):
         return None
     _sync_assets()
@@ -155,6 +181,7 @@ def ensure_backend():
     p = subprocess.Popen(
         [java, "-cp", cp, "com.dfy.kx.KxPc", DATA], cwd=ROOT,
         stdout=_logf, stderr=_logf, creationflags=flags)
+    _BACKEND.append(p)
     log("后台已拉起 pid=%s java=%s" % (p.pid, java))
     t0 = time.time()
     while time.time() - t0 < 30 and not port_open(PORT):
@@ -720,7 +747,11 @@ class DesktopApp:
                 wv.Dispose()
             except Exception:
                 pass
-            log("窗口已关闭（Java 后台保持常驻）")
+            try:
+                stop_backend()
+            except Exception:
+                pass
+            log("窗口已关闭（已停掉本次拉起的 java 后台）")
 
         form.FormClosed += _on_closed
         self.keep.append(_on_closed)
@@ -729,6 +760,7 @@ class DesktopApp:
         res = acquire_single_instance(self.bring_to_front)
         if res is None:
             log("已有实例运行，本实例退出")
+            stop_backend()
             return
         self._srv, self._srv_stop = res
 

@@ -10,7 +10,7 @@ Edge WebView2 用系统的 Chromium 内核，H.264 / MSE 都支持。
 
 ## 一、直接用（不用装任何东西）
 
-下 Release 里的 **`kanju-pc-1.1.0-win64.zip`**，解压得到一个 `看剧` 文件夹：
+下 Release 里的 **`kanju-pc-1.2.0-win64.zip`**，解压得到一个 `看剧` 文件夹：
 
 ```
 看剧\
@@ -87,7 +87,7 @@ assets\index.html     和手机版同一份页面（宿主再注入 pc.css / pc.
 ```bat
 cd pc
 pip install pyinstaller
-python build_pc.py --jdk "D:\...\jdk-17" --name kanju-pc-1.1.0-win64 --out ..\dist
+python build_pc.py --jdk "D:\...\jdk-17" --name kanju-pc-1.2.0-win64 --out ..\dist
 ```
 
 四步：
@@ -97,7 +97,7 @@ python build_pc.py --jdk "D:\...\jdk-17" --name kanju-pc-1.1.0-win64 --out ..\di
 | 1 | `javac` 编译 `java\com\dfy\kx\*.java`（`-cp lib\json.jar`） | `build_tmp\out_kx_pc\` |
 | 2 | `jlink --add-modules java.base,java.logging,…` 裁 JRE | `build_tmp\jre\`（~30MB） |
 | 3 | `PyInstaller --windowed` 打包（带上 assets / lib / pylib / pc.css / pc.js / 编译产物 / jre） | `dist\看剧\看剧.exe` |
-| 4 | 打 zip（顶层是 `看剧` 文件夹） | `kanju-pc-1.1.0-win64.zip` |
+| 4 | 打 zip（顶层是 `看剧` 文件夹） | `kanju-pc-1.2.0-win64.zip` |
 
 打包后资源在 PyInstaller 的 `_MEI` 目录（`sys._MEIPASS`），数据（`app_data`）写在 exe 旁边；
 Java 只认 `app_data\assets` 或它的上一级，所以宿主首次启动会把包内 `assets` 拷一份到 `app_data\assets`。

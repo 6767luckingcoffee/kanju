@@ -2,7 +2,7 @@
 
 ## 只想用的话别下这个目录
 
-**直接拿 APK：** `../apk/kanju-5.5.0.apk`
+**直接拿 APK：** `../apk/kanju-5.6.0.apk`
 
 传到手机装上就能用。不需要 JDK、不需要 Android SDK、不需要懂 Java。
 
@@ -24,7 +24,7 @@ src/
 ├── build.bat                      三行壳：python build.py %*
 ├── adddex.py                      把 classes.dex 塞进 aapt2 产出的 apk
 ├── BUILD.md                       ★ 编译方法 + 八个坑（先看这个）
-├── AndroidManifest.xml            包名 com.dfy.kx，versionName 5.5.0
+├── AndroidManifest.xml            包名 com.dfy.kx，versionName 5.6.0
 ├── assets/
 │   ├── index.html                 全部界面：HTML/CSS/JS 单文件，4051 行
 │   ├── hls.min.js                 hls.js 播放内核（第三方，Apache-2.0）

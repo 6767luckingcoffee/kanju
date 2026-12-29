@@ -891,12 +891,12 @@
   if (shv && shVid && !document.querySelector('.pcShNav')) {
     var nav = document.createElement('div');
     nav.className = 'pcShNav';
-    nav.innerHTML = '<button type="button" data-sd="1">下一部 ↓</button><button type="button" data-sd="-1">上一部 ↑</button>';
+    nav.innerHTML = '<button type="button" data-sd="1">下一集 ↓</button><button type="button" data-sd="-1">上一集 ↑</button>';
     shv.appendChild(nav);
     on(nav, 'click', function (e) {
       e.stopPropagation();
       var b = e.target.closest('[data-sd]');
-      if (b && typeof window.shPlay === 'function' && window.SH) window.shPlay(window.SH.i + (+b.getAttribute('data-sd')));
+      if (b && typeof window.shStep === 'function') window.shStep(+b.getAttribute('data-sd'));
     });
     on(shVid, 'click', function (e) {
       e.stopPropagation();
@@ -910,18 +910,17 @@
       var now = Date.now();
       if (now - wheelLock < 420 || Math.abs(e.deltaY) < 4) return;
       wheelLock = now;
-      if (typeof window.shPlay === 'function' && window.SH) {
-        window.shPlay(window.SH.i + (e.deltaY > 0 ? 1 : -1));
-      }
+      if (typeof window.shStep === 'function') window.shStep(e.deltaY > 0 ? 1 : -1);
     }, { passive: false });
-    var shHint = q('shHint');
-    if (shHint) shHint.textContent = '滚轮切换下一部';
+    /* 提示文案统一走 shHintShow（PC 版单独一句），别再直接改 textContent —— 会被下一帧覆盖 */
   }
 
   /* 短剧提示原本依赖 touch，也同步显示滚轮提示 */
   var origShHintShow = window.shHintShow;
   if (typeof origShHintShow === 'function' && !origShHintShow.__pcWrapped) {
-    window.shHintShow = function (show) { return origShHintShow(show); };
+    window.shHintShow = function (show, text) {
+      return origShHintShow(show, text || '滚轮 / \u2191\u2193 切换下一集，C 打开选集');
+    };
     window.shHintShow.__pcWrapped = true;
   }
 
@@ -1091,9 +1090,14 @@
           try { if (shVid.paused) shVid.play().catch(function () {}); else shVid.pause(); } catch (err) {}
           break;
         case 'ArrowDown': case 'PageDown':
-          e.preventDefault(); if (typeof window.shPlay === 'function' && window.SH) window.shPlay(window.SH.i + 1); break;
+          e.preventDefault(); if (typeof window.shStep === 'function') window.shStep(1); break;
         case 'ArrowUp': case 'PageUp':
-          e.preventDefault(); if (typeof window.shPlay === 'function' && window.SH) window.shPlay(window.SH.i - 1); break;
+          e.preventDefault(); if (typeof window.shStep === 'function') window.shStep(-1); break;
+        case 'KeyC':
+          e.preventDefault();
+          if (q('shEpsDrawer').classList.contains('on')) { if (typeof window.shEpsClose === 'function') window.shEpsClose(); }
+          else if (typeof window.shEpsOpen === 'function') window.shEpsOpen();
+          break;
         case 'KeyM': e.preventDefault(); toggleMute(); break;
         case 'KeyF': e.preventDefault(); window.__kxPcSetFs(null); break;
         case 'Backspace': e.preventDefault(); doBack(); break;
