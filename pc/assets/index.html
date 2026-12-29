@@ -160,7 +160,7 @@ input{font-family:inherit}
 @keyframes pageIn{from{opacity:0;transform:translate3d(0,20px,0)}to{opacity:1;transform:none}}
 
 /* ---------- 详情页 ---------- */
-#dHero{position:relative;height:250px;overflow:hidden}
+#dHero{position:relative;min-height:250px;overflow:hidden}  /* 2026-12-29 原为固定 height:250px，长片名把简介挤出可见区（整个不显示）→ 改为自适应最小高度 */
 #dHero .bg{position:absolute;inset:-20px;background-size:cover;background-position:center;
   filter:blur(22px) brightness(.42);transform:scale(1.12)}
 #dHero .fg{position:relative;display:flex;gap:13px;padding:calc(var(--sat) + 46px) 16px 0}
@@ -176,6 +176,10 @@ input{font-family:inherit}
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
   cursor:pointer;position:relative}
 #dHero .desc.open{-webkit-line-clamp:unset;overflow:visible;display:block}
+/* 2026-12-29：详情页 #dHero 固定 height:250px + overflow:hidden，简介点开「展开全文」后
+   超出 250px 的正文被裁掉（看上去就是不显示）。展开时把高度放开。 */
+#dHero.open{height:auto;min-height:250px}
+#dHero.open .fg{padding-bottom:14px}
 #dHero .desc .more{color:var(--acc);font-size:12px;margin-left:4px;white-space:nowrap}
 #dBody{padding:16px}
 .secT{font-size:14px;color:#f6f3ee;font-weight:600;margin:0 0 10px;display:flex;align-items:center;gap:7px}
@@ -217,6 +221,9 @@ input{font-family:inherit}
 #pTop .ti b{display:block;font-size:14px;color:#f6f3ee;font-weight:600;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pTop .ti small{font-size:11px;color:rgba(255,255,255,.6)}
+/* 2026-12-29：播放页顶部片名过长时被 nowrap+省略号截断（显示不全）——点一下展开全文，再点收起。
+   纯文本换行（不是 input/textarea，不能编辑）。 */
+#pTop .ti b.exp{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.35}
 
 #pCtl{position:absolute;left:0;right:0;bottom:0;z-index:12;padding:30px 14px calc(var(--sab) + 12px);
   background:linear-gradient(0deg,rgba(0,0,0,.9),rgba(0,0,0,.55) 55%,transparent);
@@ -1851,6 +1858,7 @@ $('scroller').addEventListener('scroll',function(){
 /* 详情页简介：点一下展开 / 再点收起（默认 3 行，超了显示不全） */
 $('dDesc').addEventListener('click',function(){
   var o=this.classList.toggle('open');
+  var hh=this.closest&&this.closest('#dHero'); if(hh) hh.classList.toggle('open',o);
   var m=this.querySelector('.more');
   if(m) m.textContent=o?' 收起 ▴':' 展开全文 ▾';
 });
@@ -2003,6 +2011,7 @@ function openDetail(v){
   if(v.eps) tg+='<span>'+v.eps+' 集</span>';
   $('dTags').innerHTML=tg;
   var _dc=$('dDesc'); _dc.classList.remove('open');
+  var _dh=$('dHero'); if(_dh) _dh.classList.remove('open');
   _dc.textContent=v.desc||v.remarks||'暂无简介';
   /* 只有真的被钳住（内容比 3 行高）才提示「展开」 */
   setTimeout(function(){
@@ -2262,6 +2271,7 @@ function drawEps(j){
 function loadEps(li){
   var v=S.d; if(!v) return;
   S.line=li;
+  var _eg=(v.__epsGen=(v.__epsGen||0)+1);   /* 连点两条线路时只认最后一次 */
   var cs=$('dLines').children;
   for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',+cs[i].getAttribute('data-l')===li);
   /* 选集也在本地存一份（7 天有效）：点开详情页/点「立即播放」时先拿上次那一份顶上，
@@ -2278,6 +2288,7 @@ function loadEps(li){
   var _pq=(_lo&&_lo.lid) ? ('/api/play?lid='+encodeURIComponent(_lo.lid))
       : ('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line='+li+'&name='+encodeURIComponent(v.name||''));
   api(_pq,function(j){
+    if(S.d!==v || v.__epsGen!==_eg) return;   /* 迟到的旧线路选集：丢掉 */
     if(j&&j.err==='line changed'){
       /* 后端只认得 '+j.lines+' 条线路，页面上那条不在里面。刷新线路表重试一次。 */
       $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">正在同步线路表（几秒）…</div>';
@@ -2295,6 +2306,7 @@ function loadEps(li){
 }
 $('dLines').addEventListener('click',function(e){
   var t=e.target.closest('.lchip'); if(!t) return;
+  if(S.d) S.d.__userLine=true;      /* 用户自己选了线路：旧选集的迟到回调不许再覆盖 */
   loadEps(+t.getAttribute('data-l'));
 });
 $('dEps').addEventListener('click',function(e){
@@ -2392,7 +2404,8 @@ function showBufFreeze(label){
 }
 
 function playAt(i){
-  var v=S.d; if(!v||!S.eps||!S.eps.length) return;
+  var v=S.d; if(!v) return;
+  if(!S.eps||!S.eps.length){ tip('选集还没加载好，先点一条线路再选集'); return }
   // 正在投屏：选集就等于在电视上换集，本地不播
   if(CAST.on && CAST.i>=0){
     if(i<0) i=0; if(i>=S.eps.length) i=S.eps.length-1;
@@ -2412,7 +2425,7 @@ function playAt(i){
   $('pv').classList.add('show');
   document.body.classList.add('fs');
   nat('lock',true); nat('fullscreen',true);
-  $('pName').textContent=v.name||'';
+  $('pName').textContent=v.name||''; $('pName').classList.remove('exp');
   $('pEp').textContent=(ep.name||('第'+(i+1)+'集'));
   startPlay(ep.proxy||ep.u);
   showCtl();
@@ -2796,6 +2809,17 @@ $('bRate').addEventListener('click',function(){
   tip(r+' 倍速');
 });
 
+/* 2026-12-29：播放页顶部片名被省略号截断 → 点一下展开全文 / 再点收起。
+   只切换 class 让文本换行，不用 input/textarea（不可编辑）。 */
+$('pTop').addEventListener('click',function(e){
+  if(e.target && e.target.closest && e.target.closest('.bk')) return;   /* 返回键不算 */
+  var b=$('pName'); if(!b) return;
+  b.classList.toggle('exp');
+  if(b.classList.contains('exp')){
+    clearTimeout(S.p.hideT); S.p.hideT=0;
+    $('pTop').classList.remove('away'); $('pCtl').classList.remove('away');
+  }
+});
 /* 上一集 / 下一集 */
 $('bPrev').addEventListener('click',function(){ if(S.p.i>0) playAt(S.p.i-1); else tip('已经是第一集') });
 $('bNext').addEventListener('click',function(){ if(S.p.i<S.p.eps.length-1) playAt(S.p.i+1); else tip('已经是最后一集') });
@@ -2809,7 +2833,7 @@ function showCtl(){
   $('pTop').classList.remove('away'); $('pCtl').classList.remove('away');
   clearTimeout(S.p.hideT);
   S.p.hideT=setTimeout(function(){
-    if(!vid.paused){ $('pTop').classList.add('away'); $('pCtl').classList.add('away') }
+    if(!vid.paused && !($('pName') && $('pName').classList.contains('exp'))){ $('pTop').classList.add('away'); $('pCtl').classList.add('away') }
   },3600);
 }
 /* 播放手势（像爱奇艺那样）：
@@ -3900,38 +3924,43 @@ $('scroller').addEventListener('click',function(e){
     openDetail(v);
   }
 });
-/** 从历史记录直接开播：先用原 src 快速续播当前集，同时流式补齐全网所有线路 */
+/** 从历史记录进入详情页：只把线路 + 选集摆出来，等用户自己点线路 / 点集才播。
+    2026-12-29：以前这里 80ms 后自动 playAt(h.ep) —— 用户还没选线路就被拉去播了，
+    而且那份选集是原线路的旧数据，后面点什么都像「还是上次那部」。现在一律不自动播。 */
 function resumeFrom(h){
+  if(!h) return;
   var v=S.d={src:h.src,id:h.id,name:h.name,pic:h.pic,ref:h.ref||'',eps:0,lines:[]};
+  /* 上一部片如果还在播，先停掉：不停的话「点了别的还是原来那部在响」（2026-12-29） */
+  try{ if($('pv') && $('pv').classList.contains('show')) exitPlay(); }catch(e){}
   S.line=0; S.eps=[];
+  /* 清掉上一部片残留的播放态，不然 playAt / switchLine 拿的还是上一部的 vod 与选集 */
+  S.p.vod=null; S.p.eps=[]; S.p.i=0; S.p.line=0; S.p.lineName='';
   $('dName').textContent=h.name||'—';
   var _hp=picp(h.pic); $('dPic').src=_hp; $('dBg').style.backgroundImage=_hp?('url("'+_hp+'")'):'none';
   $('dTags').innerHTML=''; $('dDesc').textContent='';
   $('dLines').innerHTML=''; $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">读取选集…</div>';
   $('dEpT').textContent='选集';
+  $('dFav').textContent=S.fav.some(function(x){ return x.src===h.src&&x.id===h.id })?'★ 已收藏':'★ 收藏';
   $('detail').classList.add('show','in');
-  lineProgEl().textContent='正在边播边搜全网线路…';
-  var autoPlayed=false, fastFailed=false, userPicked=false;
-  var onManual=function(){ userPicked=true; };
-  $('dEps').addEventListener('click', onManual, {once:true});
-  $('dLines').addEventListener('click', onManual, {once:true});
+  var hh=histOf(v);
+  $('dPlay').textContent = hh ? ('▶ 继续看 '+(hh.epName||'')) : '▶ 立即播放';
+  lineProgEl().textContent='正在边搜全网线路…（选一集就开播）';
+  var epsLoaded=false, fastFailed=false;
 
-  // ① 快速通道：按原 src 拉选集并立即续播（不等全网线路凑齐）
+  // ① 快速通道：按原 src 拉一份选集，先把详情页填上（不播，等用户点）
   api('/api/play?src='+encodeURIComponent(h.src)+'&id='+encodeURIComponent(h.id)+'&line=0'
       +'&name='+encodeURIComponent(h.name||''),function(j){
     if(S.d!==v) return;
     if(j&&j.eps&&j.eps.length){
-      if(!autoPlayed){
-        autoPlayed=true;
-        S.eps=j.eps;
-        $('dEps').innerHTML='';
-        drawEps(j);
-        $('dEpT').textContent='选集（'+j.eps.length+' 集）';
-        var cs=$('dEps').children;
-        for(var i=0;i<cs.length;i++) cs[i].classList.toggle('cur',i===h.ep);
-        $('dPlay').textContent='▶ 继续看 '+(h.epName||'');
-        setTimeout(function(){ if(!userPicked && S.d===v) playAt(h.ep); },80);
-      }
+      if(epsLoaded || v.__userLine) return;   /* 用户已经点了线路，不许被这份旧选集盖掉 */
+      epsLoaded=true;
+      S.eps=j.eps;
+      $('dEps').innerHTML='';
+      drawEps(j);
+      $('dEpT').textContent='选集（'+j.eps.length+' 集）';
+      var cs=$('dEps').children;
+      for(var i=0;i<cs.length;i++) cs[i].classList.toggle('cur',i===h.ep);
+      $('dPlay').textContent='▶ 继续看 '+(h.epName||'');
     }else{
       fastFailed=true;
     }
@@ -3942,10 +3971,10 @@ function resumeFrom(h){
     if(S.d!==v) return;
     var pr=lineProgEl();
     if(!done) pr.textContent='线路持续增加中… 已找到 '+v.lines.length+' 条（已查 '+(j.doneSrc||0)+'/'+(j.srcTotal||0)+' 个源）';
-    else pr.textContent='共 '+v.lines.length+' 条线路';
-    if(done && fastFailed && (!j || true)){
-      if(!autoPlayed && v.lines.length){
-        /* 原源播不了：从流式拿到的第一条可用线路拉选集开播 */
+    else pr.textContent='共 '+v.lines.length+' 条线路 · 点一集开播';
+    if(done && fastFailed){
+      if(!epsLoaded && v.lines.length && !v.__userLine){
+        /* 原源取不到选集：铺一条可用线路的选集，仍等用户点 */
         loadEps(0);
         $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">正在尝试可用线路…</div>';
       }else if(!v.lines.length){

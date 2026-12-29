@@ -15,15 +15,15 @@
 
 | 目录 / 文件 | 是什么 |
 |---|---|
-| `apk/kanju-5.6.0.apk` | **手机成品**，约 465 KB，拷到手机装上就能用（Android 7.0+） |
+| `apk/kanju-5.6.3.apk` | **手机成品**，约 465 KB，拷到手机装上就能用（Android 7.0+） |
 | `src/` | **手机版完整工程**（21 个 Java 文件 + 单文件前端 + 构建脚本 `build.py`） |
 | `pc/` | **电脑版完整工程**（同一批 Java + 同一份前端 + `build_pc.py` 一键打包） |
 | `LICENSE` | MIT —— 可商用，保留署名即可 |
 
 只想要能跑的程序：
 
-- **手机**：下 `apk/kanju-5.6.0.apk`，上传到手机点安装，桌面出现「看剧」。
-- **电脑**：下 Release 里的 `kanju-pc-1.2.0-win64.zip`，解压得到一个 `看剧` 文件夹，双击 `看剧.exe`。
+- **手机**：下 `apk/kanju-5.6.3.apk`，上传到手机点安装，桌面出现「看剧」。
+- **电脑**：下 Release 里的 `kanju-pc-1.2.2-win64.zip`，解压得到一个 `看剧` 文件夹，双击 `看剧.exe`。
   **不用装 Python、不用装 Java**（精简 JRE 和运行时都打包在里面）。
   第一次启动慢几秒，之后 2~3 秒出窗口；数据写在 exe 旁边的 `app_data\`。
 
@@ -35,7 +35,7 @@
 
 ### 手机版
 
-1. 把 `apk/kanju-5.6.0.apk` 传到手机（数据线、QQ、微信、网盘都行）
+1. 把 `apk/kanju-5.6.3.apk` 传到手机（数据线、QQ、微信、网盘都行）
 2. 点开，系统提示「未知来源」时允许一次
 3. 桌面出现「看剧」
 
@@ -44,7 +44,7 @@
 
 ### 电脑版
 
-解压 `kanju-pc-1.2.0-win64.zip`：
+解压 `kanju-pc-1.2.2-win64.zip`：
 
 ```
 看剧\
@@ -296,7 +296,7 @@ python build.py --jdk <JDK17> --bt <build-tools 34.0.0> --jar <android-34\androi
 ```bat
 cd pc
 pip install pyinstaller
-python build_pc.py --jdk <JDK17> --name kanju-pc-1.2.0-win64 --out ..\dist
+python build_pc.py --jdk <JDK17> --name kanju-pc-1.2.2-win64 --out ..\dist
 ```
 
 四步：`javac` → `jlink` 裁 JRE → `PyInstaller` 打包 → 打 zip（顶层是 `看剧` 文件夹）。

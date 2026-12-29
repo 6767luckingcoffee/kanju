@@ -282,7 +282,7 @@
   color: #eef1f6; font-size: 13px; cursor: pointer; backdrop-filter: blur(8px);
 }
 .pc-desktop .pcDetailBack:hover { border-color: rgba(255,90,82,.55); color: #ff6b63; }
-.pc-desktop #dHero { height: 336px; }
+.pc-desktop #dHero { min-height: 336px; }  /* 2026-12-29 同上：固定高度会让长片名的简介被裁掉 */
 .pc-desktop #dHero .fg { max-width: 1280px; margin: 0 auto; gap: 28px; padding: 72px var(--top-pad) 24px; }
 .pc-desktop #dHero .fg img { width: 168px; height: 238px; border-radius: 10px; flex: 0 0 168px; box-shadow: 0 18px 40px rgba(0,0,0,.55); }
 .pc-desktop #dHero .meta { padding-top: 6px; }

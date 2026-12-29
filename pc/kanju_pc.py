@@ -181,11 +181,65 @@ def stop_backend(wait_s=5.0):
             pass
 
 
+def _port_owner(port=PORT):
+    """谁在占这个端口（返回 pid 字符串，查不到返回空串）。"""
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, timeout=15)
+        txt = out.stdout.decode("mbcs", "replace")
+        for ln in txt.splitlines():
+            if (":%d" % port) in ln and "LISTENING" in ln.upper():
+                return ln.split()[-1].strip()
+    except Exception as e:
+        log("查端口占用失败: %r" % e)
+    return ""
+
+
+def _proc_cmdline(pid):
+    """进程命令行（用来判断占口的 java 是不是我们自己这个版本的）。"""
+    if not pid:
+        return ""
+    try:
+        out = subprocess.run(["wmic", "process", "where", "processid=%s" % pid, "get", "commandline", "/value"],
+                             capture_output=True, timeout=15)
+        txt = out.stdout.decode("utf-8", "replace")
+        for ln in txt.splitlines():
+            if ln.startswith("CommandLine="):
+                return ln[len("CommandLine="):].strip()
+    except Exception as e:
+        log("查进程命令行失败: %r" % e)
+    return ""
+
+
+def _backend_is_ours(pid):
+    """占着 8686 的后端是不是「读我们这个 app_data」的那个。
+    不是的话说明有别的副本（旧目录、旧版本）的 java 还常驻着 —— 窗口会去它那儿取页面，
+    用户看到的就是「最早那个前端设计」。判据：命令行里带本进程的 DATA 绝对路径。"""
+    cmd = _proc_cmdline(pid)
+    if not cmd:
+        return False   # 查不出来就按「不是我们的」处理，宁可重启自己的
+    norm = os.path.normcase(cmd.replace("/", "\\"))
+    return os.path.normcase(DATA.replace("/", "\\")) in norm
+
+
 def ensure_backend():
     """后台没起就拉起来。"""
-    if port_open(PORT):
-        return None
+    # 2026-12-29：资源每次都同步（以前只在「后端没起」时才同步；万一端口被旧副本占着，
+    # 页面就一直读旧的一份）。_sync_assets 自己比 size+mtime，没变不拷。
     _sync_assets()
+    if port_open(PORT):
+        pid = _port_owner()
+        if _backend_is_ours(pid):
+            return None
+        log("8686 被别的副本占着 pid=%s，先结束它再拉自己的后端" % (pid or "?"))
+        if pid:
+            try:
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=20)
+                time.sleep(0.8)
+            except Exception as e:
+                log("结束旧后端失败: %r" % e)
+        if port_open(PORT):
+            log("端口 %d 仍被占用，跳过后端启动" % PORT)
+            return None
     flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0
     java = _find_java()
     cp = os.pathsep.join([os.path.join(RES, "out_kx_pc"), os.path.join(RES, "lib", "json.jar")])
@@ -280,6 +334,16 @@ def acquire_single_instance(on_show):
     return srv, stopped
 
 
+def _asset_text(path):
+    """读桌面版资源文本（pc.css / pc.js），读不到就当空串，绝不让它把启动打断。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except Exception as e:
+        log("读取 %s 失败: %r" % (os.path.basename(path), e))
+        return ""
+
+
 def _bootstrap_js():
     """在页面脚本执行前注入 window.KX（JS 侧用 chrome.webview.postMessage 调原生）。"""
     import platform as _platform
@@ -301,7 +365,7 @@ def _bootstrap_js():
             "pxW": sw, "pxH": sh, "dpW": sw, "dpH": sh, "density": 1,
         },
     }
-    return r"""
+    out = r"""
 (function(){
   if (window.KX) return;
   window.__kxPcCfg = %s;
@@ -350,8 +414,36 @@ def _bootstrap_js():
   window.addEventListener('unhandledrejection', function(e){
     send({cmd:'jslog', msg: 'unhandledrejection: ' + String(e.reason && (e.reason.stack || e.reason.message) || e.reason)});
   });
+
+  /* 2026-12-29：窗口刚打开会先闪一下「手机版布局」（用户说的最早那个设计）——
+     因为 pc.css / pc.js 原来要等 NavigationCompleted 才注入，首帧已经是手机版页面。
+     这里用文档创建期的脚本把 pc.css 直接塞进 <head>（页面第一帧就带上桌面样式），
+     pc.js 则挂到 DOMContentLoaded 上尽早跑。两处都做了幂等，晚到的注入不会重复执行。 */
+  var __pcCss = __PC_CSS__;
+  function __pcPutCss(){
+    try{
+      if(document.getElementById('pc-css')) return;
+      var st=document.createElement('style'); st.id='pc-css'; st.textContent=__pcCss;
+      (document.head||document.documentElement).appendChild(st);
+    }catch(e){}
+  }
+  function __pcRunJs(){
+    try{
+      if(window.__kxPcUi) return;
+      (new Function(__PC_JS__))();
+    }catch(e){ send({cmd:'jslog', msg:'pc.js 早注入失败: '+e}); }
+  }
+  __pcPutCss();
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', function(){ __pcPutCss(); __pcRunJs(); });
+  }else{
+    __pcPutCss(); __pcRunJs();
+  }
 })();
 """ % json.dumps(cfg, ensure_ascii=False)
+    out = out.replace('__PC_CSS__', json.dumps(_asset_text(PC_CSS_FILE), ensure_ascii=False))
+    out = out.replace('__PC_JS__', json.dumps(_asset_text(PC_JS_FILE), ensure_ascii=False))
+    return out
 
 
 class DesktopApp:

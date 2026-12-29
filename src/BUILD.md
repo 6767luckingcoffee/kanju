@@ -168,7 +168,7 @@ src/
 ├── build.py                  构建脚本（真正的逻辑在这）
 ├── build.bat                 python build.py 的壳
 ├── adddex.py                 把 classes.dex 塞进 aapt2 产出的 apk
-├── AndroidManifest.xml       包名 com.dfy.kx，versionName 5.5.0（550）
+├── AndroidManifest.xml       包名 com.dfy.kx，versionName 5.6.3（563）
 ├── assets/
 │   ├── index.html            整个界面（HTML/CSS/JS 单文件，4051 行）
 │   ├── hls.min.js            hls.js 播放内核（Apache-2.0）
