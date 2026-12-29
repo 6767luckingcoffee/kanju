@@ -1,0 +1,4289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0d1017">
+<title>看剧</title>
+<style>
+:root{
+  --bg:#0d1017; --surf:#161b26; --surf2:#212a37; --line:#2c3646;
+  --acc:#ff5a52; --txt:#e6e4e2; --ttl:#f6f3ee; --mut:#8d93a2;
+  --grad:#161b26;
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --sat:env(safe-area-inset-top,0px);
+  --sab:env(safe-area-inset-bottom,0px);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+  font-family:"HarmonyOS Sans SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  -webkit-user-select:none;user-select:none}
+img{display:block;border:0;background:#212a37}
+input{font-family:inherit}
+.hw{transform:translate3d(0,0,0);backface-visibility:hidden;will-change:transform}
+
+/* ---------- 骨架 / 动画基元 ---------- */
+@keyframes fadeUp{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes shimmer{0%{background-position:-360px 0}100%{background-position:360px 0}}
+.skel{background:linear-gradient(90deg,#161b26 0%,#212a37 40%,#161b26 80%);
+  background-size:360px 100%;animation:shimmer 1.1s linear infinite}
+
+/* ---------- 顶栏 ---------- */
+#top{position:fixed;left:0;right:0;top:0;z-index:30;padding:calc(var(--sat) + 10px) 14px 10px;
+  background:linear-gradient(180deg,rgba(13,16,23,.98),rgba(13,16,23,.92) 70%,rgba(13,16,23,0));
+  backdrop-filter:blur(12px);transition:transform .2s var(--ease)}
+#top.hide{transform:translate3d(0,-100%,0)}
+.brand{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.logo{width:26px;height:26px;border-radius:3px;background:var(--grad);
+  border:1px solid rgba(255,90,82,.5);display:flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:700;color:var(--acc);box-shadow:0 0 14px rgba(255,90,82,.22)}
+.brand h1{font-size:17px;color:var(--ttl);font-weight:600;letter-spacing:.5px}
+.brand .sp{flex:1}
+.icobtn{width:32px;height:32px;border-radius:3px;background:rgba(255,90,82,.1);
+  border:1px solid rgba(255,90,82,.22);display:flex;align-items:center;justify-content:center;
+  color:var(--acc);font-size:15px;transition:transform .3s var(--spring),background .2s}
+.icobtn:active{transform:scale(.86);background:rgba(255,90,82,.24)}
+/* 右上角「随便看」：图标+三个字，与设置键同高，绝不溢出顶栏 */
+#btnRnd{width:40px;height:32px;flex-direction:column;gap:0;font-size:12px;line-height:1.05}
+#btnRnd i{font-style:normal;font-size:12px;line-height:1}
+#btnRnd span{font-size:8.5px;letter-spacing:0;margin-top:1px}
+
+/* 搜索框：Q弹聚焦。2026-12-26：一分为二 —— 左搜影片、右按演员找影片 */
+#searchRow{display:flex;gap:8px}
+/* 搜索栏上方那个布尔开关（2026-12-26 用户要求）：框里有字才出现。
+   点一下只搜「自己加的源 + 13 个可选源」，再点一下恢复全部。 */
+#onlyRow{display:none;margin:0 0 8px;gap:8px;flex-wrap:wrap}
+#onlyRow.show{display:flex}
+#onlyBtn,#fzBtn{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 6px;
+  border-radius:15px;border:1px solid #2c3646;background:#161b26;color:#8d93a2;
+  font-size:12px;line-height:1;user-select:none;-webkit-tap-highlight-color:transparent}
+#onlyBtn i,#fzBtn i{position:relative;width:34px;height:18px;border-radius:9px;background:#2c3646;
+  transition:background .2s;flex-shrink:0}
+#onlyBtn i:after,#fzBtn i:after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;
+  border-radius:50%;background:#8d93a2;transition:left .22s var(--spring),background .2s}
+#onlyBtn.on,#fzBtn.on{border-color:var(--acc);color:var(--ttl)}
+#onlyBtn.on i,#fzBtn.on i{background:rgba(255,90,82,.55)}
+#onlyBtn.on i:after,#fzBtn.on i:after{left:18px;background:#f6f3ee}
+#onlyBtn:active,#fzBtn:active{transform:scale(.96)}
+#sbox,#abox{position:relative;flex:1 1 0;min-width:0}
+#ainput{width:100%;height:40px;border-radius:3px;border:1px solid #2c3646;background:#161b26;
+  color:var(--ttl);font-size:14px;padding:0 36px 0 34px;outline:none;
+  transition:transform .34s var(--spring),border-color .22s,box-shadow .22s}
+#ainput::placeholder{color:#5f6b7d}
+#ainput:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,90,82,.14);transform:scale(1.015)}
+#abox .sico{left:11px}
+#abox .sclr{right:6px}
+#ainput:not(:placeholder-shown)~.sclr{display:flex}
+#sinput{width:100%;height:40px;border-radius:3px;border:1px solid #2c3646;background:#161b26;
+  color:var(--ttl);font-size:14px;padding:0 40px 0 38px;outline:none;
+  transition:transform .34s var(--spring),border-color .22s,box-shadow .22s}
+#sinput::placeholder{color:#5f6b7d}
+#sinput:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,90,82,.14);transform:scale(1.015)}
+.sico{position:absolute;left:13px;top:11px;color:#6b7688;font-size:15px;pointer-events:none}
+.sclr{position:absolute;right:8px;top:8px;width:24px;height:24px;border-radius:50%;
+  display:none;align-items:center;justify-content:center;color:var(--mut);font-size:13px;background:#212a37}
+#sinput:not(:placeholder-shown)~.sclr{display:flex}
+
+/* 联想 + 历史下拉 */
+/* 联想/历史下拉：贴在搜索框正下方（用户 2026-12-26 要求恢复原样）。
+   注意 #sdrop 必须挂在 body 顶层 —— 放进 #top 里的话，#top.hide 的 transform
+   会把它变成 fixed 的包含块，位置会彻底跑偏。 */
+#sdrop{position:fixed;left:14px;right:14px;top:0;
+  max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  background:#161b26;border:1px solid #2c3646;
+  border-radius:3px;box-shadow:0 14px 34px rgba(0,0,0,.6);display:none;
+  transform-origin:top center;animation:dropIn .22s var(--spring);z-index:41}
+@keyframes dropIn{from{opacity:0;transform:translate3d(0,-10px,0)}to{opacity:1;transform:none}}
+#sdrop.show{display:block}
+.srow{display:flex;align-items:center;gap:10px;padding:11px 14px;font-size:13.5px;color:var(--txt);
+  border-bottom:1px solid rgba(44,54,70,.5);transition:background .15s}
+.srow:last-child{border-bottom:0}
+.srow:active{background:rgba(255,90,82,.12)}
+.srow .k{color:#6b7688;font-size:12px;flex-shrink:0}
+.srow .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .del,.hrow .del{width:26px;height:26px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;
+  color:#6b7688;background:rgba(255,255,255,.05);transition:background .15s,color .15s}
+.srow .del:active,.hrow .del:active{background:rgba(255,138,128,.24);color:#FF9C7A}
+.hrow{position:relative}
+.hhead{display:flex;align-items:center;justify-content:space-between;padding:6px 14px 10px}
+.hhead small{color:#8d93a2;font-size:12px}
+.clr{font-size:12.5px;color:#ff5a52;padding:7px 13px;border-radius:3px;
+  background:rgba(255,90,82,.13);transition:background .15s,color .15s}
+.clr.warn{color:#FF9C7A;background:rgba(255,138,128,.18)}
+
+/* ---------- 分类横滑 ---------- */
+#cats{position:fixed;left:0;right:0;z-index:29;padding:0 14px 9px;overflow-x:auto;
+  overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  background:linear-gradient(180deg,rgba(13,16,23,.96),rgba(13,16,23,.8) 80%,rgba(13,16,23,0));
+  transition:transform .2s var(--ease)}
+#cats::-webkit-scrollbar{display:none}
+#cats.hide{transform:translate3d(0,-140%,0)}
+.chip{display:inline-block;padding:7px 15px;margin-right:8px;border-radius:3px;font-size:13px;
+  color:var(--mut);background:rgba(44,54,70,.45);border:1px solid transparent;
+  transition:transform .3s var(--spring),background .2s,color .2s,border-color .2s}
+.chip:active{transform:scale(.92)}
+.chip.on{color:#0d1017;background:var(--acc);border-color:var(--acc);font-weight:600;
+  box-shadow:0 3px 14px rgba(255,90,82,.34);transform:scale(1.04)}
+
+/* ---------- 卡片墙 ---------- */
+#scroller{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior:contain;
+  /* 底部给 tab 栏让出位置，否则滚到最底最后一行会被 tab 压住（用户反馈猫眼那块被挡） */
+  padding-bottom:calc(var(--sab) + 78px)}
+#scroller::-webkit-scrollbar{display:none}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 14px}
+.card{position:relative;border-radius:3px;overflow:hidden;background:#161b26;
+  transition:transform .18s var(--spring),box-shadow .2s;will-change:transform;
+  animation:fadeUp .2s var(--ease) both}
+.card:active{transform:scale(.945);box-shadow:0 0 0 2px var(--acc)}
+.card .pic{width:100%;aspect-ratio:2/3;object-fit:cover;background:#212a37}
+.card .mask{position:absolute;left:0;right:0;bottom:0;padding:20px 6px 7px;
+  background:linear-gradient(180deg,transparent,rgba(10,13,19,.94) 62%)}
+/* 2026-12-26：片名盖在封面里，一行最多 8 个字（超了在 JS 里插 <br> 断行）。
+   mask 贴底（bottom:0），行数变多文字块自然往上长，语序还是从上往下读。 */
+.card .nm{font-size:10px;color:#f6f3ee;line-height:1.35;font-weight:500;overflow:hidden}
+.card .nm span{display:block;white-space:nowrap;overflow:hidden}
+.card .rm{font-size:10.5px;color:var(--acc);margin-top:3px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .badge{position:absolute;right:6px;top:6px;font-size:10px;padding:2px 6px;border-radius:6px;
+  background:rgba(10,13,19,.82);color:var(--acc);border:1px solid rgba(255,90,82,.3)}
+.card .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#2c3646;font-size:26px;font-weight:700}
+
+/* ---------- 通用页 ---------- */
+.page{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;overflow-y:auto;
+  -webkit-overflow-scrolling:touch}
+.page.show{display:block}
+.page.in{animation:pageIn .16s var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translate3d(0,20px,0)}to{opacity:1;transform:none}}
+
+/* ---------- 详情页 ---------- */
+#dHero{position:relative;height:250px;overflow:hidden}
+#dHero .bg{position:absolute;inset:-20px;background-size:cover;background-position:center;
+  filter:blur(22px) brightness(.42);transform:scale(1.12)}
+#dHero .fg{position:relative;display:flex;gap:13px;padding:calc(var(--sat) + 46px) 16px 0}
+#dHero .fg img{width:104px;height:156px;border-radius:3px;object-fit:cover;
+  box-shadow:0 10px 26px rgba(0,0,0,.6);border:1px solid rgba(255,90,82,.2)}
+#dHero .meta{flex:1;min-width:0;padding-top:4px}
+#dHero h2{font-size:19px;color:#f6f3ee;line-height:1.28;font-weight:600;margin-bottom:7px}
+#dHero .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#dHero .tags span{font-size:11px;padding:2px 8px;border-radius:5px;
+  background:rgba(255,90,82,.14);color:var(--acc);border:1px solid rgba(255,90,82,.22)}
+/* 2026-12-26：简介默认钳 3 行，点一下展开全文（.open 去掉钳制）。 */
+#dHero .desc{font-size:12px;color:var(--mut);line-height:1.55;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+  cursor:pointer;position:relative}
+#dHero .desc.open{-webkit-line-clamp:unset;overflow:visible;display:block}
+#dHero .desc .more{color:var(--acc);font-size:12px;margin-left:4px;white-space:nowrap}
+#dBody{padding:16px}
+.secT{font-size:14px;color:#f6f3ee;font-weight:600;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+.secT i{width:3px;height:14px;border-radius:2px;background:var(--acc);display:inline-block}
+.btnrow{display:flex;gap:10px;margin-bottom:18px}
+.bigbtn{flex:1;height:46px;border-radius:3px;border:0;font-size:15px;font-weight:600;
+  color:#0d1017;background:var(--acc);transition:transform .3s var(--spring),filter .2s;
+  box-shadow:0 6px 20px rgba(255,90,82,.3)}
+.bigbtn:active{transform:scale(.955);filter:brightness(1.1)}
+.bigbtn.ghost{background:rgba(255,90,82,.12);color:var(--acc);
+  border:1px solid rgba(255,90,82,.34);box-shadow:none}
+.lines{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.lchip{padding:7px 13px;border-radius:3px;font-size:12.5px;color:var(--txt);
+  background:#161b26;border:1px solid #2c3646;transition:transform .3s var(--spring),all .2s}
+.lchip:active{transform:scale(.93)}
+.lchip.on{background:rgba(255,90,82,.16);border-color:var(--acc);color:var(--acc);font-weight:600}
+.epgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.ep{height:38px;border-radius:3px;background:#161b26;border:1px solid #2c3646;
+  display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--txt);
+  overflow:hidden;padding:0 4px;transition:transform .3s var(--spring),background .18s}
+.ep:active{transform:scale(.9)}
+.ep.cur{background:var(--acc);color:#0d1017;font-weight:700;border-color:var(--acc)}
+
+/* ---------- 播放页 ---------- */
+#pv{position:fixed;inset:0;z-index:100;background:#000;display:none}
+#pv.show{display:block}
+#pv .wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#vid{width:100%;height:100%;object-fit:contain;background:#000}
+#pTop{position:absolute;left:0;right:0;top:0;z-index:12;padding:calc(var(--sat) + 8px) 12px 26px;
+  display:flex;align-items:center;gap:11px;
+  background:linear-gradient(180deg,rgba(0,0,0,.84),transparent);
+  transition:transform .32s var(--ease),opacity .32s}
+#pTop.away{transform:translate3d(0,-100%,0);opacity:0;pointer-events:none}
+#pTop .bk{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.13);
+  display:flex;align-items:center;justify-content:center;color:#f6f3ee;font-size:17px;
+  transition:transform .3s var(--spring)}
+#pTop .bk:active{transform:scale(.85)}
+#pTop .ti{flex:1;min-width:0}
+#pTop .ti b{display:block;font-size:14px;color:#f6f3ee;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pTop .ti small{font-size:11px;color:rgba(255,255,255,.6)}
+
+#pCtl{position:absolute;left:0;right:0;bottom:0;z-index:12;padding:30px 14px calc(var(--sab) + 12px);
+  background:linear-gradient(0deg,rgba(0,0,0,.9),rgba(0,0,0,.55) 55%,transparent);
+  transition:transform .32s var(--ease),opacity .32s}
+#pCtl.away{transform:translate3d(0,100%,0);opacity:0;pointer-events:none}
+#bar{position:relative;height:22px;display:flex;align-items:center;margin-bottom:6px}
+#bar .track{position:absolute;left:0;right:0;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+#bar .fill{position:absolute;left:0;height:4px;border-radius:2px;background:var(--acc);
+  box-shadow:0 0 10px rgba(255,90,82,.7)}
+#bar .knob{position:absolute;width:12px;height:12px;border-radius:50%;background:#f6f3ee;
+  box-shadow:0 0 8px rgba(255,90,82,.9);margin-left:-6px;
+  transition:transform .26s var(--spring)}
+#bar.drag .knob{transform:scale(1.5)}
+#ptime{display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.66);
+  margin-bottom:9px;font-variant-numeric:tabular-nums}
+#pbtns{display:flex;align-items:center;gap:6px}
+.pbtn{height:36px;min-width:36px;padding:0 9px;border-radius:3px;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.14);color:#f6f3ee;font-size:12.5px;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  transition:transform .3s var(--spring),background .18s}
+.pbtn:active{transform:scale(.88);background:rgba(255,90,82,.3)}
+.pbtn.play{width:46px;height:46px;border-radius:50%;background:var(--acc);color:#0d1017;
+  border-color:var(--acc);font-size:18px;box-shadow:0 4px 16px rgba(255,90,82,.4)}
+.pbtn .lbl{font-weight:600}
+#pSpacer{flex:1}
+
+/* 中央手势层 / 提示 */
+#pTaps{position:absolute;inset:0;z-index:8}
+#pTip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);z-index:20;
+  background:rgba(0,0,0,.78);color:#f6f3ee;font-size:13px;padding:9px 17px;border-radius:3px;
+  opacity:0;pointer-events:none;transition:opacity .3s,transform .3s var(--spring)}
+#pTip.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* 加载页：用户给的图 + 下面一个小转圈。图按比例缩到最长 74%，圆角，带一点投影 */
+#spin{position:absolute;left:0;right:0;top:0;bottom:0;z-index:9;display:none;
+  align-items:center;justify-content:center;flex-direction:column;gap:16px;
+  background:radial-gradient(120% 90% at 50% 45%,#0d1017 0%,#080b11 70%);}
+#spin.on{display:flex}
+#spin img{max-width:74%;max-height:62%;border-radius:3px;display:block;
+  box-shadow:0 18px 46px rgba(0,0,0,.66),0 0 0 1px rgba(255,90,82,.18)}
+#spin .spinring{width:26px;height:26px;border-radius:50%;
+  border:2.5px solid rgba(255,90,82,.2);border-top-color:var(--acc);
+  animation:sp .8s linear infinite}
+#spin .lzt{font-size:12px;color:#8d93a2;letter-spacing:.06em}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* 选集抽屉 */
+#epDrawer{position:fixed;left:0;right:0;bottom:0;z-index:120;max-height:64vh;
+  background:#161b26;border-radius:18px 18px 0 0;border-top:1px solid #2c3646;
+  transform:translate3d(0,110%,0);transition:transform .38s var(--spring);
+  display:flex;flex-direction:column;box-shadow:0 -12px 40px rgba(0,0,0,.7)}
+#epDrawer.on{transform:translate3d(0,0,0)}
+#epDrawer .hd{padding:15px 16px 11px;display:flex;align-items:center;gap:8px;
+  border-bottom:1px solid rgba(44,54,70,.7)}
+#epDrawer .hd b{font-size:15px;color:#f6f3ee;flex:1}
+#epDrawer .hd .x{color:var(--mut);font-size:16px;padding:4px 8px}
+#epDrawer .bd{overflow-y:auto;padding:14px 16px calc(var(--sab) + 20px);-webkit-overflow-scrolling:touch}
+#epMask{position:fixed;inset:0;z-index:115;background:rgba(0,0,0,.6);display:none;
+  animation:fadeIn .24s}
+#epMask.on{display:block}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ---------- 底部 tab ---------- */
+#tab{position:fixed;left:0;right:0;bottom:0;z-index:31;display:flex;
+  padding:6px 0 calc(var(--sab) + 6px);background:rgba(13,16,23,.97);
+  border-top:1px solid rgba(44,54,70,.8);backdrop-filter:blur(12px)}
+#tab.hide{transform:translate3d(0,120%,0)}
+.tb{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+  color:#5f6b7d;font-size:10.5px;padding:5px 0;transition:transform .3s var(--spring),color .2s}
+.tb:active{transform:scale(.88)}
+.tb.on{color:var(--acc)}
+.tb i{font-size:17px;font-style:normal;line-height:1}
+
+/* ---------- 空 / 提示 ---------- */
+.empty{text-align:center;padding:56px 24px;color:#6f7a8c;font-size:13px;line-height:1.8}
+.empty .big{font-size:34px;margin-bottom:12px;opacity:.8}
+.loadmore{text-align:center;padding:18px;font-size:12px;color:#6f7a8c}
+.fab{position:fixed;right:16px;bottom:calc(var(--sab) + 66px);z-index:32;width:44px;height:44px;
+  border-radius:3px;background:var(--grad);border:1px solid rgba(255,90,82,.4);
+  color:var(--acc);display:flex;align-items:center;justify-content:center;font-size:18px;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);transition:transform .32s var(--spring);display:none}
+.fab:active{transform:scale(.86) rotate(-8deg)}
+.fab.show{display:flex}
+.hlist{display:flex;flex-direction:column;gap:1px}
+.hrow{display:flex;align-items:center;gap:12px;padding:10px 14px;background:#161b26;
+  transition:transform .3s var(--spring),background .18s;border-radius:10px}
+.hrow:active{transform:scale(.985);background:#212a37}
+.hrow img{width:52px;height:74px;border-radius:7px;object-fit:cover;flex-shrink:0;background:#212a37}
+.hrow .info{flex:1;min-width:0}
+.hrow .info b{display:block;font-size:13.5px;color:#f6f3ee;font-weight:500;margin-bottom:4px;
+  overflow:hidden}
+.hrow .info b span{display:block;white-space:nowrap;overflow:hidden}
+.hrow .info small{font-size:11px;color:var(--mut);display:block;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .pg{height:3px;border-radius:2px;background:#2c3646;margin-top:7px;overflow:hidden}
+.hrow .pg i{display:block;height:100%;background:var(--acc);border-radius:2px}
+
+/* ================= 排行榜 / 随便看 ================= */
+.rkBar{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 6px;scrollbar-width:none}
+.rkBar::-webkit-scrollbar{display:none}
+.rkChip{flex:0 0 auto;padding:7px 13px;border-radius:3px;background:#161b26;color:#8d93a2;
+  font-size:12.5px;white-space:nowrap;border:1px solid #2c3646;transition:all .18s cubic-bezier(.34,1.4,.64,1)}
+.rkChip.on{background:linear-gradient(135deg,#ff5a52,#c08a86);color:#0a0e15;font-weight:700;
+  border-color:transparent;transform:translateY(-1px);box-shadow:0 4px 14px rgba(255,90,82,.35)}
+.rkRow{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:3px;
+  transition:background .15s,transform .15s}
+.rkRow:active{background:#161b26;transform:scale(.985)}
+.rkNo{flex:0 0 26px;text-align:center;font-size:15px;font-weight:800;color:#5f6b7d;font-variant-numeric:tabular-nums}
+.rkNo.top1{color:#ff5a52}.rkNo.top2{color:#e4e4e2}.rkNo.top3{color:#d8d6d0}
+.rkPic{flex:0 0 54px;height:76px;border-radius:3px;background:#212a37;object-fit:cover}
+.rkInf{flex:1;min-width:0}
+.rkInf b{display:block;color:#f6f3ee;font-size:14px;line-height:1.35;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rkInf small{color:#8d93a2;font-size:11.5px}
+.rkSc{flex:0 0 auto;font-size:15px;font-weight:800;color:#ff5a52;font-variant-numeric:tabular-nums}
+.rkEmpty{padding:60px 24px;text-align:center;color:#77828f;font-size:13.5px;line-height:1.9}
+
+/* 随机抽卡 */
+.rndWrap{padding:14px 14px 26px}
+.rndCard{background:linear-gradient(160deg,#161b26,#141a24);border:1px solid #26303e;
+  border-radius:3px;padding:14px}
+.rndLbl{color:#8d93a2;font-size:12px;margin:2px 0 8px}
+.seg{display:flex;background:#0d1017;border-radius:3px;padding:3px;gap:3px}
+.seg>div{flex:1;text-align:center;padding:9px 0;border-radius:3px;color:#8d93a2;font-size:13px;
+  transition:all .18s cubic-bezier(.34,1.4,.64,1)}
+.seg>div.on{background:#2c3646;color:#f6f3ee;font-weight:700;transform:scale(1.02)}
+.rndRow{display:flex;align-items:center;gap:10px;margin-top:14px}
+#rndMin{width:74px;background:#0d1017;border:1px solid #2c3646;border-radius:3px;color:#f6f3ee;
+  font-size:15px;text-align:center;padding:8px 0;outline:none;font-variant-numeric:tabular-nums}
+#rndMin.bad{border-color:#ff5a52;animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.rndHint{font-size:11.5px;color:#8d93a2;line-height:1.5}
+.rndHint.bad{color:#FF9C7A}
+.sw{width:46px;height:26px;border-radius:3px;background:#2c3646;position:relative;
+  transition:background .22s;flex:0 0 46px;margin-left:auto}
+.sw.on{background:#ff5a52}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#8d93a2;
+  transition:all .22s cubic-bezier(.34,1.4,.64,1)}
+.sw.on i{left:23px;background:#0a0e15}
+#rndGo{width:100%;margin-top:16px;padding:15px 0;border:none;border-radius:3px;
+  background:linear-gradient(135deg,#ff5a52,#c08a86);color:#080b11;font-size:16px;font-weight:800;
+  letter-spacing:1px;transition:transform .14s cubic-bezier(.34,1.4,.64,1)}
+#rndGo:active{transform:scale(.97)}
+#rndGo:disabled{opacity:.55}
+.rndStage{margin-top:16px;min-height:150px;display:flex;align-items:center;justify-content:center}
+.rndPick{text-align:center;animation:pop .45s cubic-bezier(.34,1.5,.64,1)}
+@keyframes pop{0%{transform:scale(.82);opacity:0}100%{transform:scale(1);opacity:1}}
+.rndPick img{width:104px;height:148px;border-radius:3px;background:#212a37;object-fit:cover;
+  box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.rndPick b{display:block;margin-top:11px;color:#f6f3ee;font-size:15.5px}
+.rndPick small{color:#8d93a2;font-size:12px}
+.rndRoll img{filter:blur(2.5px) brightness(.8);transform:scale(.94)}
+.rndRoll b{opacity:.5}
+.rndSee{margin-top:14px;width:100%;padding:13px 0;border-radius:3px;border:1px solid #2c3646;
+  background:transparent;color:#ff5a52;font-size:14px;font-weight:700}
+
+/* ================= 独立页层（榜单 / 随便看） ================= */
+.pgHd{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 12px;
+  background:rgba(13,16,23,.97);backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(44,54,70,.7)}
+.pgHd b{font-size:16.5px;color:#f6f3ee;letter-spacing:.5px}
+.pgBack{font-size:26px;color:#8d93a2;line-height:.85;padding:0 6px 5px 0}
+.pgBack:active{color:#ff5a52}
+.pgBd{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 78px)}
+/* 榜单 / 随便看 / 设置 / 演员找片 这几个是「首页之上的页」，底部导航必须还露着：
+   以前它们用 .page 的 z-index:40，把 #tab(31) 整个盖住 —— 就是「进了排行榜底部菜单没了」。
+   给它们降到 30（=顶栏那一档），#tab(31) 仍在最上面；正文底部再留出导航的高度。 */
+#pageRank,#pageRnd,#pageSet,#pageActor,#pageShort{z-index:30}
+.akBar{display:flex;gap:8px;padding:10px 14px 2px}
+.akBar input{flex:1;height:38px;border-radius:3px;border:1px solid #2c3646;background:#161b26;
+  color:var(--ttl);font-size:14px;padding:0 12px;outline:none}
+.akBar input:focus{border-color:var(--acc)}
+.akBtn{height:38px;padding:0 16px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+  font-size:13.5px;color:var(--acc);background:rgba(255,90,82,.14);border:1px solid rgba(255,90,82,.34)}
+.akBtn:active{transform:scale(.95)}
+.akBtn.small{height:30px;padding:0 12px;font-size:12.5px;margin-right:2px}
+/* 演员页的「周星驰 · 共 133 部 + 评分/年份」：居中显示（原来贴在最上面会被顶栏挡住） */
+.akHead{font-size:13px;color:var(--mut);padding:16px 14px 12px;text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.akHead .akSortWrap{display:flex;gap:8px}
+.akSort{padding:3px 9px;border-radius:3px;color:var(--mut);background:rgba(44,54,70,.45)}
+.akSort.on{color:var(--acc);background:rgba(255,90,82,.16)}
+.akGo2{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:3px;font-size:12.5px;
+  color:var(--acc);background:rgba(255,90,82,.14);border:1px solid rgba(255,90,82,.34)}
+/* ---------- 设置页 / 源管理 ---------- */
+.setCard{margin:12px;background:linear-gradient(160deg,#161b26,#141a24);border:1px solid #26303e;
+  border-radius:3px;padding:14px}
+.setRow{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid rgba(44,54,70,.55)}
+.setRow:last-of-type{border-bottom:none}
+.setRow b{display:block;font-size:13px;color:#f6f3ee;font-weight:600;line-height:1.3}
+.setRow small{display:block;font-size:10.5px;color:#6f7a8c;margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setRow .tag{font-size:10px;color:#8d93a2;border:1px solid #2c3646;border-radius:6px;
+  padding:2px 6px;flex-shrink:0}
+/* 可选源开关（点整行切换） */
+.optSw{flex-shrink:0;font-size:10.5px;line-height:1;padding:5px 9px;border-radius:6px;
+  color:#8d93a2;border:1px solid #2c3646;background:#0d1017;transition:all .18s}
+.optSw.on{color:#ff5a52;border-color:rgba(255,90,82,.5);background:rgba(255,90,82,.14);font-weight:600}
+.optAll{flex:1;text-align:center;font-size:11.5px;line-height:1;padding:8px 0;border-radius:8px;
+  color:#e6e4e2;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.optAll:active{background:rgba(255,255,255,.13)}
+.setRow[data-opt]{cursor:pointer}
+.setRow[data-opt]:active{background:rgba(255,90,82,.07)}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot.ok{background:#6FA86A;box-shadow:0 0 6px rgba(74,222,128,.55)}
+.dot.bad{background:#ff5a52}
+.setInp{width:100%;height:40px;margin-top:8px;border-radius:3px;background:#0d1017;
+  border:1px solid #26303e;color:#f6f3ee;font-size:13px;padding:0 12px;box-sizing:border-box}
+.setInp::placeholder{color:#5f6b7d}
+.setInp:focus{outline:none;border-color:#ff5a52}
+#pgToast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(10px);
+  background:rgba(10,10,9,.94);color:#f6f3ee;font-size:13px;padding:10px 18px;border-radius:3px;
+  z-index:9999;opacity:0;pointer-events:none;transition:all .26s;max-width:80vw;text-align:center}
+#pgToast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.rkBar{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 8px;scrollbar-width:none}
+.rkBar::-webkit-scrollbar{display:none}
+.rkChip{flex:0 0 auto;padding:7px 13px;border-radius:3px;background:#161b26;color:#8d93a2;
+  font-size:12.5px;white-space:nowrap;border:1px solid #2c3646;
+  transition:all .2s cubic-bezier(.34,1.4,.64,1)}
+.rkChip.on{background:linear-gradient(135deg,#ff5a52,#c08a86);color:#0a0e15;font-weight:700;
+  border-color:transparent;transform:translateY(-1px);box-shadow:0 4px 14px rgba(255,90,82,.35)}
+.rkRow{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:3px;
+  transition:background .15s,transform .15s}
+.rkRow:active{background:#161b26;transform:scale(.985)}
+.rkNo{flex:0 0 26px;text-align:center;font-size:15px;font-weight:800;color:#5f6b7d;
+  font-variant-numeric:tabular-nums}
+.rkNo.top1{color:#ff5a52}.rkNo.top2{color:#e4e4e2}.rkNo.top3{color:#d8d6d0}
+.rkPic{flex:0 0 54px;height:76px;border-radius:3px;background:#212a37;object-fit:cover}
+.rkInf{flex:1;min-width:0}
+.rkInf b{display:block;color:#f6f3ee;font-size:14px;line-height:1.35;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rkInf small{color:#8d93a2;font-size:11.5px}
+.rkSc{flex:0 0 auto;font-size:15px;font-weight:800;color:#ff5a52;font-variant-numeric:tabular-nums}
+.rkEmpty{padding:60px 24px;text-align:center;color:#77828f;font-size:13.5px;line-height:1.9}
+
+.rndWrap{padding:14px 14px 26px}
+.rndCard{background:linear-gradient(160deg,#161b26,#141a24);border:1px solid #26303e;
+  border-radius:3px;padding:14px}
+.rndLbl{color:#8d93a2;font-size:12px;margin:2px 0 8px}
+.seg{display:flex;background:#0d1017;border-radius:3px;padding:3px;gap:3px}
+.seg>div{flex:1;text-align:center;padding:9px 0;border-radius:3px;color:#8d93a2;font-size:13px;
+  transition:all .2s cubic-bezier(.34,1.4,.64,1)}
+.seg>div.on{background:#2c3646;color:#f6f3ee;font-weight:700;transform:scale(1.02)}
+.rndRow{display:flex;align-items:center;gap:10px;margin-top:14px}
+#rndMin{width:78px;background:#0d1017;border:1px solid #2c3646;border-radius:3px;color:#f6f3ee;
+  font-size:16px;text-align:center;padding:8px 0;outline:none;font-variant-numeric:tabular-nums}
+#rndMin.bad{border-color:#ff5a52;animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.rndHint{font-size:11.5px;color:#8d93a2;line-height:1.5}
+.rndHint.bad{color:#FF9C7A}
+.sw{width:46px;height:26px;border-radius:3px;background:#2c3646;position:relative;
+  transition:background .24s;flex:0 0 46px;margin-left:auto}
+.sw.on{background:#ff5a52}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#8d93a2;
+  transition:all .24s cubic-bezier(.34,1.4,.64,1)}
+.sw.on i{left:23px;background:#0a0e15}
+#rndGo{width:100%;margin-top:16px;padding:15px 0;border:none;border-radius:3px;
+  background:linear-gradient(135deg,#ff5a52,#c08a86);color:#080b11;font-size:16px;font-weight:800;
+  letter-spacing:1px;transition:transform .14s cubic-bezier(.34,1.4,.64,1)}
+#rndGo:active{transform:scale(.97)}
+#rndGo:disabled{opacity:.55}
+.rndStage{margin-top:16px;min-height:150px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center}
+.rndPick{text-align:center;animation:popIn .45s cubic-bezier(.34,1.5,.64,1)}
+@keyframes popIn{0%{transform:scale(.82);opacity:0}100%{transform:scale(1);opacity:1}}
+.rndPick img{width:104px;height:148px;border-radius:3px;background:#212a37;object-fit:cover;
+  box-shadow:0 12px 30px rgba(0,0,0,.5);margin:0 auto}
+.rndPick b{display:block;margin-top:11px;color:#f6f3ee;font-size:15.5px}
+.rndPick small{color:#8d93a2;font-size:12px}
+.rndRoll img{filter:blur(2.5px) brightness(.8);transform:scale(.94)}
+.rndRoll b{opacity:.55}
+.rndSee{margin-top:14px;width:100%;padding:13px 0;border-radius:3px;border:1px solid #2c3646;
+  background:transparent;color:#ff5a52;font-size:14px;font-weight:700}
+
+/* 搜索框只属于影片库：收藏/历史/下载/榜单/随便看 各有自己的内容，
+   顶着一条「搜了也没反应」的搜索框只会让人误以为能在这儿搜。
+   切换 tab 时给 body 加/去掉 home 类，顶栏高度会变，由 relayoutSoon() 重算。 */
+/* 2026-12-26：搜索框在所有 tab 都保留（原来只在「影片库」那栏，切过去就搜不了） */
+body:not(.home) #cats{display:none}
+body:not(.home) #btnRefresh{display:none}
+/* 2026-12-26：搜索框只在「推荐」「影片库」两栏出现 */
+body.nosearch #searchRow{display:none}
+body.nosearch #onlyRow{display:none}
+.spin{display:inline-block;width:12px;height:12px;margin-right:7px;vertical-align:-2px;
+  border:2px solid rgba(255,90,82,.28);border-top-color:var(--acc);border-radius:50%;
+  animation:spn .8s linear infinite}
+@keyframes spn{to{transform:rotate(360deg)}}
+#more.busy{color:var(--acc)}
+/* 已抽列表（随便看） */
+.rndSeenBox{margin-top:14px;background:linear-gradient(160deg,#161b26,#141a24);
+  border:1px solid #26303e;border-radius:3px;padding:12px 12px 6px}
+.rndSeenHd{display:flex;align-items:center;justify-content:space-between;
+  color:#8d93a2;font-size:12px;padding:0 2px 8px}
+.rndClr{color:#ff5a52;font-size:12px;font-weight:700;padding:4px 6px;border-radius:8px}
+.rndClr:active{background:rgba(255,90,82,.14)}
+.rndSeenList{max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.rndSeenRow{display:flex;align-items:baseline;gap:8px;padding:8px 2px;
+  border-top:1px solid rgba(44,54,70,.55);transition:background .15s}
+.rndSeenRow:active{background:rgba(255,90,82,.08)}
+.rndSeenRow b{flex:1;min-width:0;color:#e1e0dc;font-size:13.5px;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rndSeenRow small{flex:0 0 auto;color:#8d93a2;font-size:11.5px;font-variant-numeric:tabular-nums}
+
+/* ===== 午夜放映 · 排版与细部 ===== */
+.brand h1,#dHero h2,.secT,.card .nm,.rkBar .t{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",serif}
+.brand h1{letter-spacing:.09em;font-weight:700}
+.card .nm{font-weight:600;letter-spacing:.01em}
+.secT i{width:2px;height:13px}
+#top{border-bottom:1px solid rgba(44,54,70,.85)}
+.bigbtn{box-shadow:none}
+
+/* ---------- 下拉刷新（2026-12-26 新增） ---------- */
+#pullTip{position:fixed;left:0;right:0;bottom:calc(var(--sab) + 84px);display:flex;align-items:center;justify-content:center;
+  pointer-events:none;z-index:28;font-size:12px;color:#8d93a2;opacity:0;will-change:transform,opacity}
+#pullTip .sp{width:13px;height:13px;border:2px solid rgba(255,90,82,.28);border-top-color:var(--acc);
+  border-radius:50%;margin-right:7px;display:none}
+#pullTip.busy .sp{display:block;animation:sp .7s linear infinite}
+#pullTip.arm{color:var(--acc)}
+/* 搜索时命中的演员：结果最上面挂一条「按演员找影片」的入口 */
+/* 命中演员的提示：改成屏幕正中央的浮层（原来插在网格第一行，最上面会被顶栏挡住） */
+.akHit{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:46;
+  display:flex;align-items:center;gap:7px;padding:12px 14px;border-radius:4px;
+  max-width:80vw;background:rgba(22,27,38,.98);border:1px solid rgba(255,90,82,.45);
+  box-shadow:0 12px 40px rgba(0,0,0,.7);color:#e6e4e2;font-size:13px}
+.akHit b{color:var(--acc);font-weight:600;flex-shrink:0}
+.akHit span{color:#8d93a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.akHit em{margin-left:auto;font-style:normal;color:var(--acc);flex-shrink:0}
+/* ---------- 进入/切分类时的「转圈小视频」（2026-12-26 新增） ----------
+   加载那几秒别让画面看着像卡住：放一段静音小视频，尺寸约等于一张海报。 */
+/* 2026-12-26：加载小视频挪到顶栏里，紧贴标题右侧，高度跟「影片库」三个字差不多；
+   放在流里就不会盖住任何东西，也不会随滚动乱跑。 */
+#bootVid{width:22px;height:22px;border-radius:3px;overflow:hidden;display:none;
+  flex:0 0 22px;margin-left:1px;pointer-events:none;background:#161b26;
+  border:1px solid rgba(255,90,82,.22)}
+#bootVid.on{display:block}
+#bootVid video{width:100%;height:100%;object-fit:cover;display:block;background:#161b26}
+
+/* ---------- 影片库：左边一列分类标签，右边三列海报（2026-12-26） ---------- */
+#libWrap{display:none}
+/* 2026-12-26：左列标签 / 右列海报 各自独立滚动（互不带动）。
+   以前 libWrap 在 #scroller 里整体滚：右列滚到底时左列被一起卷走，
+   左边就成了「一块黑框什么都没有」；而左列一屏只露 8 个，看着像分类少了很多。 */
+#libWrap.on{display:flex;align-items:stretch;gap:10px;height:100%}
+.libSide{flex:0 0 82px;width:82px;height:100%;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;padding-left:10px;
+  padding-bottom:calc(var(--sab) + 92px)}
+.libSide::-webkit-scrollbar{display:none}
+.libSide .lch{padding:8px 4px;font-size:12.5px;line-height:1.25;color:#8d93a2;border-radius:3px;
+  text-align:center;white-space:normal;overflow-wrap:anywhere;
+  transition:background .15s,color .15s}
+.libSide .lch.on{color:#0d1017;background:var(--acc);font-weight:700}
+.libMain{flex:1;min-width:0;height:100%;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;padding-right:12px;padding-bottom:calc(var(--sab) + 92px)}
+.libMain::-webkit-scrollbar{display:none}
+.libMain .grid{padding:0}
+/* 影片库模式下外层 #scroller 只负责摆放，滚动交给两列自己 */
+body.libmode #scroller{overflow-y:hidden}
+
+/* ---------- 首页「豆瓣推荐」横条（2026-12-26 新增） ----------
+   数据来自豆瓣 rexxar 的推荐接口（/api/rec）。点一张海报 → 拿片名去采集站找片 → 进详情。 */
+#recBox{display:none;padding:2px 0 13px}
+#recBox.on{display:block}
+.recHd{display:flex;align-items:center;gap:8px;padding:0 14px 8px}
+.recHd b{font-size:13.5px;color:#f6f3ee;font-weight:600}
+.recHd small{flex:1;min-width:0;font-size:11px;color:#8d93a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recHd span{flex:0 0 auto;font-size:12px;color:var(--acc);padding:3px 2px 3px 10px}
+.recShuf{margin-left:auto;flex:0 0 auto;font-size:11.5px;line-height:1;color:var(--acc);
+  padding:5px 10px;border-radius:3px;border:1px solid rgba(255,90,82,.3);
+  background:rgba(255,90,82,.1)}
+.recSec{padding-bottom:12px}
+.recRow{display:flex;gap:9px;overflow-x:auto;padding:0 14px 2px;scrollbar-width:none}
+.recRow::-webkit-scrollbar{display:none}
+.recIt{flex:0 0 92px}
+.recIt .pic{position:relative;width:92px;height:128px;border-radius:3px;overflow:hidden;
+  background:#212a37 center/cover no-repeat}
+.recIt .pic .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#414d63;font-size:22px;font-weight:700}
+.recIt b{display:block;font-size:11.5px;color:#e1e0dc;margin-top:5px;line-height:1.3;font-weight:500;
+  overflow:hidden}
+.recIt b span{display:block;white-space:nowrap;overflow:hidden}
+.recIt small{display:block;font-size:10.5px;color:#8d93a2}
+/* ================= 短剧：竖屏全屏上滑 ================= */
+#shv{position:fixed;inset:0;z-index:105;background:#000;display:none;overflow:hidden;touch-action:none}
+#shv.on{display:block}
+#shVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#shSpin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none}
+#shTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
+  padding:calc(var(--sat) + 10px) 14px 26px;color:#fff;font-size:15px;
+  background:linear-gradient(180deg,rgba(0,0,0,.62),transparent)}
+#shTop .bk{width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:300}
+#shIdx{margin-left:auto;font-size:12px;color:rgba(255,255,255,.62);font-weight:400}
+#shMeta{position:absolute;left:0;right:0;bottom:0;padding:40px 16px calc(var(--sab) + 22px);
+  background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);color:#fff;pointer-events:none}
+#shMeta b{display:block;font-size:16px;line-height:1.35;margin-bottom:6px;font-weight:600}
+#shMeta small{display:block;font-size:12px;color:rgba(255,255,255,.66)}
+#shHint{position:absolute;left:50%;bottom:calc(var(--sab) + 138px);transform:translateX(-50%);
+  color:rgba(255,255,255,.45);font-size:12px;animation:shUp 1.8s ease-in-out infinite}
+@keyframes shUp{0%{opacity:0;transform:translate(-50%,10px)}35%{opacity:1}100%{opacity:0;transform:translate(-50%,-12px)}}
+/* 2026-12-26：短剧底部进度条（可拖 / 可滑） */
+#shProg{pointer-events:auto;margin-top:14px;padding:10px 0 0;touch-action:none;-webkit-user-select:none;user-select:none}
+#shProg .pt{position:relative;height:3px;border-radius:2px;background:rgba(255,255,255,.24)}
+#shProg .pt::before{content:'';position:absolute;left:0;right:0;top:-15px;bottom:-15px}
+#shProg .pf{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:#fff}
+#shProg .pk{position:absolute;top:50%;left:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.16)}
+#shProg.drag .pk{box-shadow:0 0 0 7px rgba(255,255,255,.22)}
+#shProg .ptm{display:flex;justify-content:space-between;margin-top:7px;font-size:11px;line-height:1;color:rgba(255,255,255,.62);font-variant-numeric:tabular-nums}
+
+/* ================= 短剧列表页：左标签 + 右海报（各滚各的） ================= */
+#pageShort{overflow:hidden}
+/* 2026-12-26：以前 .shWrap 直接写 height:100vh，再加上面的标题栏(≈56)+搜索框(≈50)，
+   总高比屏幕多 100 多像素，而 #pageShort 又是 overflow:hidden —— 最后一行短剧永远露不出来
+   （实测 shWrap top=104 + 高 847 = 951 > 屏高 847）。改成整页 flex，中间那块自己撑满。 */
+#pageShort.show{display:flex;flex-direction:column}
+#pageShort .shSr{flex:0 0 auto}
+
+.shSr{display:flex;align-items:center;gap:8px;margin:8px 14px 6px;padding:0 10px;
+  height:36px;border-radius:3px;background:#161b26;border:1px solid #2c3646}
+.shSr .sico{color:#8d93a2;font-size:15px}
+.shSr input{flex:1;background:none;border:0;outline:0;color:var(--txt);font-size:13.5px}
+.shSr .sclr{color:#8d93a2;padding:4px 2px}
+.shWrap{display:flex;align-items:stretch;gap:10px;flex:1 1 auto;min-height:0;overflow:hidden}
+.shSide{flex:0 0 82px;width:82px;height:100%;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;padding-left:10px;
+  padding-bottom:calc(var(--sab) + 92px)}
+.shSide::-webkit-scrollbar{display:none}
+.shSide .lch{padding:8px 4px;font-size:12.5px;line-height:1.25;color:#8d93a2;border-radius:3px;
+  text-align:center;white-space:normal;overflow-wrap:anywhere;
+  transition:background .15s,color .15s}
+.shSide .lch.on{color:#0d1017;background:var(--acc);font-weight:700}
+.shMain{flex:1;min-width:0;height:100%;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;padding-right:12px;padding-bottom:calc(var(--sab) + 92px)}
+.shMain::-webkit-scrollbar{display:none}
+.shMain .grid{padding:0}
+
+
+
+#epLineBox{margin-bottom:10px}
+#epLineBox .elh{font-size:12px;opacity:.78;margin-bottom:6px}
+#epLines{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch}
+#epLines .lchip{flex:0 0 auto;white-space:nowrap}
+</style>
+</head>
+<body class="home">
+
+<!-- ============ 首页 ============ -->
+<div id="top">
+  <div class="brand">
+    <div class="logo">剧</div>
+    <h1 id="hTitle">推荐</h1>
+    <div id="bootVid"><video id="bvV" muted autoplay loop playsinline webkit-playsinline preload="auto" src="loading.mp4"></video></div>
+    <div class="sp"></div>
+    <div class="icobtn" id="btnRnd" title="随便看"><i>✦</i><span>随便看</span></div>
+    <div class="icobtn" id="btnSet">⚙</div>
+    <div class="icobtn" id="btnRefresh">↻</div>
+  </div>
+  <div id="onlyRow"><div id="onlyBtn"><i></i><span>只看自己加的源</span></div><div id="fzBtn"><i></i><span>模糊匹配</span></div></div>
+  <div id="searchRow">
+    <div id="sbox">
+      <span class="sico">⌕</span>
+      <input id="sinput" enterkeyhint="go" placeholder="搜索影片…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="sclr" id="sclr">✕</div>
+    </div>
+    <div id="abox">
+      <span class="sico">☻</span>
+      <input id="ainput" enterkeyhint="go" placeholder="按演员找影片…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="sclr" id="aclrx">✕</div>
+    </div>
+  </div>
+</div>
+<div id="cats"></div>
+<div id="sdrop"></div>
+<div id="pullTip"><div class="sp"></div><span id="pullTxt">下拉刷新</span></div>
+<div id="scroller"><div id="pgbox" class="pgbox"></div><div id="recBox"></div><div id="libWrap"><div class="libSide" id="libSide"></div><div class="libMain" id="libMain"></div></div><div id="smFix"></div><div id="grid" class="grid"></div><div id="more" class="loadmore"></div></div>
+<div class="fab" id="fab">↑</div>
+<div id="tab">
+  <div class="tb on" data-t="home"><i>▦</i><span>推荐</span></div>
+  <div class="tb" data-t="fav"><i>★</i><span>收藏</span></div>
+  <div class="tb" data-t="hist"><i>◷</i><span>历史</span></div>
+  <div class="tb" data-t="dl"><i>⬇</i><span>下载</span></div>
+  <div class="tb" data-t="rank"><i>◎</i><span>榜单</span></div>
+  <div class="tb" data-t="lib"><i>≡</i><span>影片库</span></div>
+  <div class="tb" data-t="short"><i>▷</i><span>短剧</span></div>
+</div>
+
+<!-- ============ 排行榜 ============ -->
+<div id="pageRank" class="page">
+  <div class="pgHd"><div class="pgBack" data-close="pageRank">‹</div><b>排行榜</b><div style="flex:1"></div></div>
+  <div class="rkBar" id="rkColls"></div>
+  <div class="pgBd" id="rkBody"></div>
+</div>
+
+<!-- ============ 不知道看什么 ============ -->
+<div id="pageRnd" class="page">
+  <div class="pgHd"><div class="pgBack" data-close="pageRnd">‹</div><b>不知道看什么</b><div style="flex:1"></div></div>
+  <div class="pgBd" id="rndBody"></div>
+</div>
+<!-- ============ 设置 / 片源管理 ============ -->
+<div id="pageSet" class="page">
+  <div class="pgHd"><div class="pgBack" data-close="pageSet">‹</div><b>设置</b><div style="flex:1"></div></div>
+  <div class="pgBd" id="setBody"></div>
+</div>
+<!-- ============ 按演员找影片 ============ -->
+<div id="pageActor" class="page">
+  <div class="pgHd"><div class="pgBack" data-close="pageActor">‹</div><b>按演员找影片</b><div style="flex:1"></div></div>
+  <div class="akBar">
+    <input id="akIn" enterkeyhint="go" placeholder="演员名字，如 周星驰" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="akBtn" id="akGo">找</div>
+  </div>
+  <div class="pgBd" id="akBody"><div class="rkEmpty">输入一个演员的名字</div></div>
+</div>
+<div id="pgToast"></div>
+
+<!-- ============ 详情页 ============ -->
+<div id="detail" class="page">
+  <div id="dHero">
+    <div class="bg" id="dBg"></div>
+    <div class="fg">
+      <img id="dPic" alt="">
+      <div class="meta">
+        <h2 id="dName">—</h2>
+        <div class="tags" id="dTags"></div>
+        <div class="desc" id="dDesc"></div>
+      </div>
+    </div>
+  </div>
+  <div id="dBody">
+    <div class="btnrow">
+      <button class="bigbtn" id="dPlay">▶ 立即播放</button>
+      <button class="bigbtn ghost" id="dFav">★ 收藏</button>
+      <button class="bigbtn ghost" id="dDl" style="flex:0 0 60px">⬇</button>
+    </div>
+    <div class="secT"><i></i>线路</div>
+    <div class="lines" id="dLines"></div>
+    <div class="secT"><i></i><span id="dEpT">选集</span></div>
+    <div class="epgrid" id="dEps"></div>
+  </div>
+</div>
+
+<!-- ============ 短剧列表（左分类 / 右海报，独立滚动 + 只搜短剧） ============ -->
+<div id="pageShort" class="page">
+  <div class="pgHd"><div class="pgBack" data-close="pageShort">‹</div><b>短剧</b><div style="flex:1"></div></div>
+  <div class="shSr"><span class="sico">⌕</span>
+    <input id="shIn" enterkeyhint="go" placeholder="搜索短剧…" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="sclr" id="shClr">✕</div>
+  </div>
+  <div class="shWrap" id="shWrap">
+    <div class="shSide" id="shSide"></div>
+    <div class="shMain" id="shMain"><div class="grid" id="shGrid"></div></div>
+  </div>
+</div>
+
+<!-- ============ 短剧（竖屏 · 上滑换一部） ============ -->
+<div id="shv">
+  <video id="shVid" playsinline webkit-playsinline></video>
+  <div id="shSpin"><div class="spinring"></div></div>
+  <div id="shTop"><div class="bk" id="shBack">‹</div><b>短剧</b><span id="shIdx"></span></div>
+  <div id="shMeta"><b id="shName">—</b><small id="shSub">—</small>
+    <div id="shProg"><div class="pt"><div class="pf" id="shPF"></div><div class="pk" id="shPK"></div></div>
+      <div class="ptm"><span id="shTC">00:00</span><span id="shTD">00:00</span></div></div>
+  </div>
+  <div id="shHint" style="display:none">上滑看下一部</div>
+</div>
+
+<!-- ============ 播放页 ============ -->
+<div id="pv">
+  <div class="wrap"><video id="vid" playsinline webkit-playsinline></video></div>
+  <div id="spin"><img src="loading.jpg" alt=""><div class="spinring"></div>
+    <div class="lzt">正在加载…</div></div>
+  <div id="pTaps"></div>
+  <div id="pTop">
+    <div class="bk" id="pBack">‹</div>
+    <div class="ti"><b id="pName">—</b><small id="pEp">—</small></div>
+  </div>
+  <div id="pTip"></div>
+  <div id="pCtl">
+    <div id="bar"><div class="track"></div><div class="fill" id="barFill" style="width:0"></div><div class="knob" id="barKnob" style="left:0"></div></div>
+    <div id="ptime"><span id="tCur">00:00</span><span id="tDur">00:00</span></div>
+    <div id="pbtns">
+      <div class="pbtn" id="bPrev">‹‹</div>
+      <div class="pbtn play" id="bPlay">▶</div>
+      <div class="pbtn" id="bNext">››</div>
+      <div id="pSpacer"></div>
+      <div class="pbtn" id="bRate"><span class="lbl">1.0×</span></div>
+      <div class="pbtn" id="bCast">投屏</div>
+      <div class="pbtn" id="bEps">选集</div>
+    </div>
+  </div>
+</div>
+
+<div id="epMask"></div>
+<div id="epDrawer">
+  <div class="hd"><b id="epTitle">选集</b><div class="x" id="epClose">✕</div></div>
+  <div class="bd"><div id="epLineBox"><div class="elh">换线路 <span id="epLineCnt"></span></div><div id="epLines"></div></div><div class="epgrid" id="epGrid2"></div></div>
+</div>
+
+<!-- ============ 投屏遥控面板 ============ -->
+<div id="castMask"></div>
+<div id="castPanel">
+  <div class="cpHd"><span class="cpDot"></span><b id="cpDev">正在投屏</b><div class="cpX" id="cpClose">✕</div></div>
+  <div class="cpTime"><span id="cpCur">00:00</span><span id="cpDur">--:--</span></div>
+  <input class="cpRange" type="range" id="cpSeek" min="0" max="1000" value="0" step="1">
+  <div class="cpRow">
+    <div class="cpB" data-op="back" data-v="30">«30</div>
+    <div class="cpB" data-op="back" data-v="10">«10</div>
+    <div class="cpB big" data-op="toggle" id="cpToggle">⏸</div>
+    <div class="cpB" data-op="fwd" data-v="10">10»</div>
+    <div class="cpB" data-op="fwd" data-v="30">30»</div>
+  </div>
+  <div class="cpRowV">
+    <span class="cpIc">🔊</span>
+    <input class="cpRange" type="range" id="cpVol" min="0" max="100" value="30">
+    <span class="cpNum" id="cpVolN">30</span>
+  </div>
+  <div class="cpMode">
+    <label><input type="checkbox" id="cpCompat"><span>老电视兼容模式</span></label>
+    <div class="cpModeHint">勾上后整集拼成一条流：老电视也能播，但拖不了进度。改完重新点一次投屏生效。</div>
+  </div>
+  <div class="cpRow2">
+    <div class="cpBtn2" id="cpEps">选集</div>
+    <div class="cpBtn2" id="cpFloat">悬浮遥控</div>
+  </div>
+  <div class="cpRow2">
+    <div class="cpBtn2 danger" id="cpStop" style="flex:1">停止投屏</div>
+  </div>
+</div>
+<div id="castPill"><span class="cpDot"></span><b id="castPillT">投屏中</b><span class="cpMini">遥控</span></div>
+<style>
+#castMask{position:fixed;inset:0;background:rgba(6,6,5,.55);opacity:0;pointer-events:none;transition:opacity .22s;z-index:9000}
+#castMask.on{opacity:1;pointer-events:auto}
+#castPanel{position:fixed;left:0;right:0;bottom:0;z-index:9001;
+  background:linear-gradient(180deg,#161b26 0%,#0d1017 100%);
+  border-top:1px solid rgba(255,90,82,.22);border-radius:18px 18px 0 0;
+  padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 -14px 38px rgba(0,0,0,.62);
+  transform:translateY(118%);opacity:0;pointer-events:none;
+  transition:transform .36s cubic-bezier(.34,1.56,.64,1),opacity .24s}
+#castPanel.on{transform:translateY(0);opacity:1;pointer-events:auto}
+.cpMode{margin:6px 0 10px;padding:9px 11px;border-radius:11px;background:rgba(255,90,82,.07);
+  border:1px solid rgba(255,90,82,.16)}
+.cpMode label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e6e4e2}
+.cpMode input{width:16px;height:16px;accent-color:#ff5a52}
+.cpModeHint{font-size:10.5px;color:#8d93a2;line-height:1.45;margin-top:5px}
+.cpHd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.cpHd b{flex:1;color:#f6f3ee;font-size:14px;font-weight:600}
+.cpDot{width:8px;height:8px;border-radius:50%;background:#ff5a52;flex:0 0 8px;
+  animation:cpPulse 1.6s ease-in-out infinite}
+@keyframes cpPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.78)}}
+.cpX{width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  color:#8d93a2;font-size:13px;background:rgba(255,255,255,.05);
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .18s}
+.cpX:active{transform:scale(.88);background:rgba(255,255,255,.12)}
+.cpTime{display:flex;justify-content:space-between;color:#8d93a2;font-size:11px;
+  font-variant-numeric:tabular-nums;margin:2px 2px 4px}
+.cpRange{-webkit-appearance:none;appearance:none;width:100%;height:4px;margin:10px 0;outline:none;
+  border-radius:2px;background:#2c3646}
+.cpRange::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:#ff5a52;box-shadow:0 0 0 4px rgba(255,90,82,.16);
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+.cpRange::-webkit-slider-thumb:active{transform:scale(1.28)}
+.cpRow{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 4px}
+.cpB{width:48px;height:44px;border-radius:13px;background:#2c3646;color:#e6e4e2;
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1),background .16s}
+.cpB:active{transform:scale(.9);background:#44506a}
+.cpB.big{width:60px;height:52px;font-size:19px;color:#080b11;
+  background:linear-gradient(160deg,#ff5a52,#D9952F);
+  box-shadow:0 6px 16px rgba(255,90,82,.28)}
+.cpB.big:active{transform:scale(.9)}
+.cpRowV{display:flex;align-items:center;gap:10px;margin:4px 0 8px}
+.cpIc{font-size:14px;filter:grayscale(.2)}
+.cpNum{width:30px;text-align:right;color:#8d93a2;font-size:12px;font-variant-numeric:tabular-nums}
+.cpRow2{display:flex;gap:10px}
+.cpBtn2{flex:1;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  background:#2c3646;color:#e6e4e2;font-size:13px;font-weight:600;
+  transition:transform .16s cubic-bezier(.34,1.56,.64,1),background .16s}
+.cpBtn2:active{transform:scale(.95);background:#44506a}
+.cpBtn2.danger{background:rgba(226,94,94,.14);color:#E88;border:1px solid rgba(226,94,94,.3)}
+#castPill{position:fixed;left:50%;bottom:92px;z-index:8500;transform:translate(-50%,26px) scale(.9);
+  opacity:0;pointer-events:none;display:flex;align-items:center;gap:7px;
+  padding:8px 14px;border-radius:22px;background:rgba(30,36,50,.94);
+  border:1px solid rgba(255,90,82,.28);box-shadow:0 8px 22px rgba(0,0,0,.45);
+  color:#e6e4e2;font-size:12px;
+  transition:transform .34s cubic-bezier(.34,1.56,.64,1),opacity .22s}
+#castPill.on{transform:translate(-50%,0) scale(1);opacity:1;pointer-events:auto}
+#castPill:active{transform:translate(-50%,0) scale(.94)}
+#castPill b{color:#f6f3ee;font-size:12px;font-weight:600}
+.cpMini{color:#ff5a52;font-size:11px}
+
+/* ===== mobile-native 平台层（2026-12-26） =====
+   · 输入框 >=16px：不然聚焦时页面被浏览器放大且不缩回
+   · 触摸反馈给 :active，不等 click（100–160ms, ease-out）
+   · 控制件禁长按选中/呼出菜单；正文仍可选
+   · 尊重 prefers-reduced-motion */
+@media (pointer:coarse){
+  input,textarea,select{font-size:16px}
+  #sinput,#ainput{font-size:16px}
+}
+button,[role=button],.tb,.chip,.icobtn,.card,.bigbtn,.pbtn,.fkBtn{
+  touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tb,.icobtn,.card,.bigbtn,.pbtn,.chip{transition-duration:.13s}
+/* 正文可选中（不要把 user-select:none 放在全站上） */
+#dSyn,.dDesc,.rdiv,.wage,.cpModeHint,.empty{-webkit-user-select:text;user-select:text}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+    transition-duration:.001ms!important}
+}
+/* 排版尺度：标题用宋体营造片子感，正文保持无衬线 */
+.brand h1{font-size:18px;font-weight:700}
+.secT{font-size:13px;letter-spacing:.06em;margin:0 0 11px}
+.tb span{letter-spacing:.04em}
+.empty{line-height:1.9}
+/* ===== 重设计 v3 · 幕间（2026-12-26） =====
+   方向：影院极简（黑白界面，把颜色全部让给海报）。
+   · 全站只用冷中性灰阶 #0d1017 → #f6f3ee，不加第二个彩色；
+   · 层级交给字号 / 明度 / 留白，不用发光、投影、渐变描边；
+   · 三处记忆点：宋体分节标题、下划线式输入、骨白实心播放键；
+   · 圆角一律 0（海报卡、按钮、抽屉），只有浮起的圆形键例外。 */
+.logo{width:auto;height:auto;border:0;border-radius:0;background:none;box-shadow:none;
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  font-size:21px;line-height:1;font-weight:700;color:var(--ttl);letter-spacing:0}
+.brand{gap:10px}
+.brand h1{font-size:12.5px;font-weight:500;letter-spacing:.26em;color:var(--mut)}
+.icobtn{background:none;border:0;border-radius:0;color:var(--ttl);opacity:.7;font-size:16px;
+  transition:opacity .12s,transform .12s var(--ease)}
+.icobtn:active{opacity:1;transform:scale(.9)}
+#btnRnd span{letter-spacing:.02em}
+
+/* 输入：下划线式（像节目册的填写栏），去掉圆角框和聚焦放大 */
+#sinput,#ainput{height:36px;border:0;border-bottom:1px solid var(--line);border-radius:0;
+  background:none;padding:0 26px 0 22px;transition:border-color .16s}
+#sinput:focus,#ainput:focus{border-bottom-color:var(--ttl);box-shadow:none;transform:none}
+.sico,#abox .sico{left:0;top:10px;font-size:14px;color:var(--mut)}
+.sclr,#sbox .sclr,#abox .sclr{right:0;top:6px;background:none}
+#searchRow{gap:14px}
+
+/* 分类条：下划线页签（不再是药丸） */
+.chip{border-radius:0;background:none;padding:6px 2px;margin-right:18px;color:var(--mut);
+  font-size:13px;letter-spacing:.02em;border-bottom:1.5px solid transparent;
+  transition:color .14s,border-color .14s}
+.chip:active{transform:none}
+.chip.on{background:none;color:var(--ttl);font-weight:600;box-shadow:none;transform:none;
+  border-bottom-color:var(--ttl)}
+
+/* 推荐块标题：宋体 + 右侧纯文字「换一批」 */
+.recHd{padding:0 14px 7px}
+.recHd b{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  font-size:15px;font-weight:700;letter-spacing:.04em;color:var(--ttl)}
+.recShuf{border:0;background:none;padding:6px 0 6px 12px;color:var(--mut);
+  font-size:11.5px;letter-spacing:.02em}
+.recShuf:active{color:var(--ttl)}
+.recIt .pic{border-radius:0}
+.recIt b{font-weight:400}
+
+/* 海报卡：直角 + 一像素内描边，不投影 */
+.card{border-radius:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
+.card:active{transform:none;box-shadow:inset 0 0 0 1px var(--ttl)}
+.card .badge{border:0;border-radius:0;background:rgba(0,0,0,.62);font-variant-numeric:tabular-nums}
+
+/* 分节标题（详情页 / 播放页） */
+.secT{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  font-size:13px;letter-spacing:.08em}
+.secT i{width:12px;height:1px;border-radius:0}
+.secT::after{content:'';flex:1;height:1px;background:var(--line)}
+
+/* 按钮：直角、无阴影 */
+.bigbtn,.lchip,.ep,.pbtn{border-radius:0}
+.bigbtn{box-shadow:none;letter-spacing:.04em}
+.bigbtn.ghost{background:none;border:1px solid var(--line);color:var(--txt)}
+.lchip{background:none}
+.ep{background:none}
+
+/* 播放键：唯一一处实心圆 */
+.pbtn.play{border-radius:50%;box-shadow:none}
+#bar .fill{box-shadow:none}
+#bar .knob{box-shadow:none}
+#pTip{border-radius:0}
+
+/* 底部导航：白短横，不发光 */
+#tab{background:rgba(13,16,23,.99);backdrop-filter:none}
+.tb{color:#5c5a56}
+.tb.on{color:var(--ttl)}
+.tb.on::after{content:'';position:absolute;left:50%;bottom:2px;width:14px;height:1.5px;
+  margin-left:-7px;background:var(--ttl);border-radius:0}
+
+/* 回顶：小圆 */
+.fab{border-radius:50%;border:0;background:var(--surf2);color:var(--ttl);box-shadow:none;
+  font-size:15px}
+
+/* 抽屉 / 弹层：直角纯色 */
+#epDrawer,#castPanel{border-radius:0}
+#epDrawer{border-top:1px solid var(--line)}
+.akHit{border-radius:0}
+
+
+/* ===== v3.1 软化（2026-12-26） =====
+   v3 的直角太硬。这里只回暖圆角与填充，配色/排版尺度不动。 */
+.logo{width:30px;height:30px;border-radius:9px;background:var(--surf);
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  font-size:16px;color:var(--ttl)}
+.brand h1{font-size:12.5px;letter-spacing:.22em}
+.icobtn{width:32px;height:32px;border-radius:10px;background:var(--surf);
+  border:1px solid var(--line);opacity:1;color:var(--txt)}
+#btnRnd{width:40px}
+#sinput,#ainput{height:40px;border:1px solid var(--line);border-bottom:1px solid var(--line);
+  border-radius:10px;background:var(--surf);padding:0 30px 0 30px}
+#sinput:focus,#ainput:focus{border-color:var(--mut);border-bottom-color:var(--mut)}
+.sico,#abox .sico{left:10px;top:12px;font-size:13px}
+.sclr,#sbox .sclr,#abox .sclr{right:4px;top:8px}
+.chip{border:0;border-radius:999px;padding:7px 14px;margin-right:8px;
+  background:var(--surf);color:var(--mut)}
+.chip.on{background:var(--ttl);color:#0d1017;border:0;font-weight:600}
+.recShuf{border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+.card{border-radius:8px}
+.card:active{transform:scale(.98);box-shadow:inset 0 0 0 1px var(--ttl)}
+.recIt .pic{border-radius:8px}
+.card .badge{border-radius:6px}
+.bigbtn,.lchip,.ep,.pbtn{border-radius:8px}
+.lchip{border-radius:8px}
+.ep.cur{border-radius:8px}
+#epDrawer,#castPanel{border-radius:16px 16px 0 0}
+.akHit{border-radius:12px}
+.fab{border-radius:50%}
+
+/* ===== v3.2 上色（2026-12-26） =====
+   影院幕布红做唯一强调色，底换成靛蓝黑；圆角沿用 v3.1 的软化。 */
+.logo{border-color:rgba(255,90,82,.55);color:var(--acc);background:rgba(255,90,82,.10)}
+/* 2026-12-26：.tb 必须有 position:relative —— 之前那条规则跟着旧主题块被删了，
+   ::after 于是以 #tab 为包含块，短横永远画在整条栏正中间（看着像「总在下载下面」）。 */
+.tb{position:relative}
+.tb.on::after{background:var(--ttl);opacity:.85;width:14px;margin-left:-7px;height:1.5px}
+#tab{border-top-color:rgba(44,54,70,.9)}
+.icobtn{background:var(--surf);border-color:var(--line)}
+.recShuf{color:var(--acc);border-color:rgba(255,90,82,.42);background:rgba(255,90,82,.08)}
+.chip.on{background:var(--acc);color:#120a0a}
+.card .badge{color:var(--acc)}
+.recIt small{color:#7f8899}
+.recIt small em{font-style:normal;color:var(--acc)}
+#sinput::placeholder,#ainput::placeholder{color:#6f7a8c}
+/* 模糊搜索提示条（2026-12-26 加） */
+#smFix{display:none;margin:0 8px 10px;padding:9px 12px;border-radius:8px;background:#1a2030;border:1px solid #2a3348;color:#c9d3e4;font-size:12px;line-height:1.5}
+#smFix b{color:var(--acc);font-weight:600}
+</style>
+
+<script src="/hls.min.js"></script>
+<script>
+/* ============================================================
+   看剧 · 前端
+   数据走本机 127.0.0.1:8686（CoreServer），视频走 /proxy 转发
+   ============================================================ */
+var $=function(id){return document.getElementById(id)};
+var KX=(window.KX||null);
+function nat(o,f){
+  if(!KX||!KX[o]) return;
+  /* 必须把全部实参原样转发：     - 无参方法（castDiscover/castStop/chooseDir）多传一个 undefined 会报
+       "Method not found"（Android 按签名精确匹配），以前被 catch 吞掉，界面就静默无反应
+     - castPlayOnline 要 4 个参数，旧实现只传第 1 个，投屏地址直接丢了 */
+  var a=[].slice.call(arguments,1);
+  try{ return KX[o].apply(KX,a) }
+  catch(e){ (window.__natErr=window.__natErr||[]).push(o+": "+e.message) }
+}
+
+var S={
+  cats:[], cat:'movie', pg:1, list:[], busy:false, done:false,
+  hist:[], fav:[], skw:[],
+  seed:0,                 // 每次进分类换一个随机种子 → 后端按它洗牌（每次看到的片子不一样）
+  akhit:null,             // 搜索时命中的演员（结果最上面那条横条）
+  onlyUser:false,         // 搜索栏上方那个布尔开关：只搜自己加的源 + 13 个可选源
+  fuzzy:true,             // 模糊匹配开关（同 onlyUser 一样的开关，默认开；空结果时纠错再搜）
+  d:null,                 // 当前详情
+  line:0,
+  p:{                     // 播放状态
+    vod:null, eps:[], i:0, hls:null, rates:[1,1.25,1.5,2,0.5], ri:0,
+    hideT:0, seeking:false
+  }
+};
+
+/* ---------- 本地存储 ---------- */
+function ls(k,d){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):d }catch(e){ return d } }
+function lss(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
+S.hist=ls('kx_hist',[]); S.fav=ls('kx_fav',[]); S.skw=ls('kx_skw',[]);
+
+/* ---------- 网络 ---------- */
+function api(path,cb){
+  var x=new XMLHttpRequest();
+  x.open('GET',path,true); x.timeout=20000;
+  x.onload=function(){
+    var j=null; try{ j=JSON.parse(x.responseText) }catch(e){}
+    cb(j);
+  };
+  x.onerror=x.ontimeout=function(){ cb(null) };
+  x.send();
+}
+function jpost(path,body,cb){
+  var x=new XMLHttpRequest();
+  x.open('POST',path,true); x.timeout=20000;
+  x.setRequestHeader('Content-Type','application/json');
+  x.onload=function(){ var j=null; try{j=JSON.parse(x.responseText)}catch(e){} cb(j) };
+  x.onerror=x.ontimeout=function(){cb(null)};
+  x.send(JSON.stringify(body||{}));
+}
+
+/* ---------- 工具 ---------- */
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] }) }
+function fmt(t){
+  t=Math.max(0,Math.floor(t||0));
+  var h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;
+  var mm=(m<10?'0':'')+m, ss=(s<10?'0':'')+s;
+  return h>0 ? (h+':'+mm+':'+ss) : (mm+':'+ss);
+}
+function tip(msg,ms){
+  var e=$('pTip'); e.textContent=msg; e.classList.add('on');
+  clearTimeout(e._t); e._t=setTimeout(function(){ e.classList.remove('on') },ms||1200);
+}
+
+/* ============================================================
+   首页：分类 + 卡片墙
+   ============================================================ */
+
+/* ---------- 布局：顶栏 + 分类条是 fixed 的，正文必须让出它们的高度，否则首行卡片被盖住 ---------- */
+var _barH = -1;
+function layoutBars(){
+  var t=$('top'), c=$('cats'), sc=$('scroller');
+  if(!t||!c||!sc) return;
+  var th = t.offsetHeight||0;
+  var ch = c.offsetHeight||0;
+  c.style.top = th+'px';                 /* 分类条紧贴顶栏下沿 */
+  var want = th+ch;
+  if(want!==_barH){
+    _barH = want;
+    /* 顶栏收起时正文顶到 0，否则留空 */
+    sc.style.top = (t.classList.contains('hide') ? 0 : want)+'px';
+    /* 别再把 paddingBottom 写回 0 —— 那会把 CSS 里给 tab 栏让的 78px 清掉，最底一行又被压住 */
+  }
+}
+/* 顶栏收没收起，决定正文从哪儿开始 */
+function applyTopOffset(){
+  var sc=$('scroller'), t=$('top'), c=$('cats');
+  if(!sc||!t) return;
+  var hidden=t.classList.contains('hide');
+  sc.style.top = hidden ? '0px' : (((t.offsetHeight||0)+((c&&c.offsetHeight)||0))+'px');
+}
+
+/* 图片加载完、字体变了、转屏了，高度都可能变，统一重算 */
+function relayoutSoon(){
+  _barH = -1;
+  layoutBars();
+  setTimeout(layoutBars,60);
+  setTimeout(layoutBars,240);
+}
+
+function loadCats(tries){
+  tries = tries || 0;
+  api('/api/cats',function(j){
+    if(!j || !j.cats || !j.cats.length){
+      /* 分类表还在后台拉（首次要几秒），先把影片库内容load出来，别让首页空着 */
+      if(tries === 0) loadList(true);
+      if(j && j.warming && tries < 12){
+        setTimeout(function(){ loadCats(tries+1) }, 1200);
+      }
+      return;
+    }
+    S.cats=j.cats;
+    renderCats();
+    if(!S.list.length) loadList(true);
+  });
+}
+/* 分类条：只在影片库里用，而且改成「左侧一列标签」（2026-12-26 用户要求）。
+   推荐页完全不要分类条。 */
+function renderCats(){
+  var side=$('libSide'), bar=$('cats');
+  if(!side||!bar) return;
+  if(!S.lib){ side.innerHTML=''; bar.innerHTML=''; bar.style.display='none'; relayoutSoon(); return }
+  bar.innerHTML=''; bar.style.display='none';
+  var h='';
+  for(var i=0;i<S.cats.length;i++){
+    var c=S.cats[i];
+    h+='<div class="lch'+(c.id===S.cat?' on':'')+'" data-id="'+esc(c.id)+'">'+nm8(c.name)+'</div>';
+  }
+  /* 重绘会把 scrollTop 打回 0：从下面选一个分类、分类表又被刷新了一次时，
+     左边会「只剩当前这一个」看着像别的都没了。这里记住位置再还原。 */
+  var keepTop=side.scrollTop;
+  side.innerHTML=h;
+  side.scrollTop=keepTop;
+  relayoutSoon();
+}
+/* 2026-12-26：分类表是「按已经加载好的源」实时算出来的（/api/cats 只列有源支持的那些）。
+   App 刚启动时只有几个源就绪，列表就短；等其余源分类表拉回来就没有刷新机会 →
+   用户看到「分类少了好多」。每次进影片库重新问一次，条数变多就重绘（scrollTop 已保留）。 */
+function refreshCats(){
+  api('/api/cats',function(j){
+    if(!j||!j.cats||!j.cats.length) return;
+    if(j.cats.length<=S.cats.length) return;
+    S.cats=j.cats;
+    renderCats();
+  });
+}
+/* 左边标签的点击：跟原来分类条一样的逻辑 */
+$('libSide').addEventListener('click',function(e){
+  var t=e.target.closest('.lch'); if(!t) return;
+  var id=t.getAttribute('data-id');
+  S.cat=id;
+  clearTimeout(sLive);
+  if($('sinput').value){ $('sinput').value=''; showDrop([]) }
+  if(S.mode==='search'){ S.mode='home'; S.akhit=null; akHitClear(); $('hTitle').textContent='影片库' }
+  var cs=$('libSide').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i].getAttribute('data-id')===id);
+  /* 选中的标签保证在左列可视区内：只算左列自己那点 scrollTop，
+     不用 scrollIntoView（它会把外层容器也一起滚动）。 */
+  (function(){
+    var sd=$('libSide'), r=t.getBoundingClientRect(), rr=sd.getBoundingClientRect();
+    if(r.top<rr.top) sd.scrollTop+=(r.top-rr.top);
+    else if(r.bottom>rr.bottom) sd.scrollTop+=(r.bottom-rr.bottom);
+  })();
+  loadList(true);
+});
+
+/* 切换「推荐 / 影片库」两种布局（2026-12-26）
+   推荐：只有推荐横条，没有分类、没有影片库网格
+   影片库：左边一列标签 + 右边三列海报 */
+function setLibMode(on){
+  S.lib=!!on;
+  document.body.classList.toggle('libmode', S.lib);
+  var w=$('libWrap'), g=$('grid'), m=$('more'), rb=$('recBox');
+  if(!w||!g||!m) return;
+  if(S.lib){
+    w.classList.add('on');
+    if(g.parentNode!==$('libMain')) $('libMain').appendChild(g);
+    $('libMain').appendChild(m);
+    if(rb) rb.classList.remove('on');
+    REC.vis=false;
+    g.style.display=''; m.style.display='';
+    $('scroller').scrollTop=0;
+    /* 两列各自从顶开始，别继承上次滚到一半的位置 */
+    $('libMain').scrollTop=0;
+  }else{
+    w.classList.remove('on');
+    if(g.parentNode!==$('scroller')) $('scroller').appendChild(g);
+    $('scroller').appendChild(m);
+  }
+  renderCats();
+  relayoutSoon();
+}
+$('cats').addEventListener('click',function(e){
+  var t=e.target.closest('.chip'); if(!t) return;
+  var id=t.getAttribute('data-id');
+  /* 以前 if(id===S.cat) return：上一次如果失败（比如请求超时），
+     再点同一个分类就永远没反应，看着就是「点了不动」。现在允许重来。 */
+  S.cat=id;
+  /* 点了分类：搜索框里的字要清掉（有字=搜索、没字=推荐），否则框里还挂着上次的词、
+     底下却是这个分类的片子，看着就是「搜索内容对不上」 */
+  clearTimeout(sLive);
+  if($('sinput').value){ $('sinput').value=''; showDrop([]) }
+  if(S.mode==='search'){ S.mode='home'; S.akhit=null; akHitClear(); $('hTitle').textContent='影片库'; recShow(true) }
+  var cs=$('cats').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i].getAttribute('data-id')===id);
+  t.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  loadList(true);
+});
+
+/* 远程图片统一走本地 /img 代理：带 Referer 取一次 + 落磁盘缓存。
+   豆瓣的图有防盗链，直连一律 403（榜单页曾因此 30 张全裂）；
+   采集站的图直连还能出来，但每次进列表几十张重下很慢。
+   ref 默认给豆瓣，采集站的条目自带 ref 就用它自己的。 */
+function picp(raw,ref){
+  if(!raw) return '';
+  if(raw.indexOf('/img?')===0) return raw;
+  if(raw.indexOf('http')!==0) return raw;
+  var r=ref||'';
+  if(!r && raw.indexOf('doubanio.com')>=0) r='https://movie.douban.com/';
+  return '/img?u='+encodeURIComponent(raw)+(r?('&r='+encodeURIComponent(r)):'');
+}
+
+function skelGrid(n){
+  var h='';
+  for(var i=0;i<n;i++) h+='<div class="card"><div class="pic skel"></div></div>';
+  $('grid').innerHTML=h;
+}
+
+/* 分类第一屏的本地缓存（只存画卡片要用的字段，60 条几 KB） */
+function lcGet(cat){
+  var a=ls('kx_lc:'+cat,null);
+  if(!a||!a.length) return null;
+  return a;
+}
+function lcPut(cat,arr){
+  try{
+    var o=[]; for(var i=0;i<arr.length&&i<60;i++){ var v=arr[i];
+      o.push({id:v.id,src:v.src,name:v.name,year:v.year,pic:v.pic,ref:v.ref,remarks:v.remarks,type:v.type,cat:v.cat,area:v.area,eps:v.eps,actor:v.actor,director:v.director,desc:v.desc}) }
+    lss('kx_lc:'+cat,o);
+  }catch(e){}
+}
+
+/* ---------- 首页推荐（多来源，2026-12-26） ----------
+   /api/home 一次把几个推荐源打包给回来：
+     豆瓣猜你喜欢 / 豆瓣高分 / 豆瓣喜剧 / 豆瓣科幻 / 豆瓣爱情 / 猫眼实时票房
+   每块一行横滑海报，点一张 → openByName 拿片名去采集站找片 → 进详情。
+   猫眼那块没有海报年份，只给片名+票房（用首字占位）。 */
+var REC={vis:true, blocks:null, loading:0, p:1};
+function recShow(on){
+  var b=$('recBox'); if(!b) return;
+  REC.vis=!!on;
+  var vis = REC.vis && (!S.mode || S.mode==='home');
+  b.classList.toggle('on', vis);
+  /* 推荐页只放推荐：影片库的网格、左侧标签、还有「更多」都不要（用户要求） */
+  var g=$('grid'), m=$('more'), lw=$('libWrap');
+  if(vis){
+    if(g) g.style.display='none';
+    if(m) m.style.display='none';
+    if(lw) lw.classList.remove('on');
+  }else{
+    if(lw) lw.classList.toggle('on', !!S.lib);
+    if(g) g.style.display='';
+    if(m) m.style.display='';
+  }
+  if(vis && !b.innerHTML) recLoad();
+}
+/* 2026-12-26：推荐页加「换一批」——豆瓣那条接口吃 start 翻页，换一批就是 p+1，
+   回来的是完全另一批片（实测 start=18 与 start=0 无交集）。 */
+function recShuffle(){
+  if(REC.loading) return;
+  REC.p=(REC.p||1)+1;
+  if(REC.p>12) REC.p=1;
+  var b=$('recBox'); if(b) b.innerHTML='<div style="padding:28px 0;text-align:center;color:#8d93a2;font-size:12.5px"><span class="spin"></span>正在换一批…</div>';
+  recLoad();
+}
+function recLoad(){
+  var b=$('recBox'); if(!b||REC.loading) return;
+  REC.loading=1;
+  api('/api/home?n=18&p='+(REC.p||1),function(j){
+    REC.loading=0;
+    var bl=(j&&j.blocks)||[];
+    var h='';
+    for(var k=0;k<bl.length;k++){
+      var l=(bl[k].list)||[];
+      if(!l.length) continue;
+      /* 「换一批」跟第一块的标题同一行（用户 2026-12-26：Y 轴要和「豆瓣猜你喜欢」对齐） */
+      var shuf=(h==='')?'<span class="recShuf" id="recShuf">↻ 换一批</span>':'';
+      h+='<div class="recSec"><div class="recHd"><b>'+esc(bl[k].title||'推荐')+'</b>'+shuf+'</div><div class="recRow">';
+      for(var i=0;i<l.length;i++){
+        var v=l[i];
+        h+='<div class="recIt" data-bk="'+k+'" data-rj="'+i+'">'
+          +'<div class="pic"'+(v.pic?(' data-src="'+esc(v.pic)+'"'):'')+'>'
+          +(v.pic?'':'<div class="ph">'+esc((v.name||'?').charAt(0))+'</div>')+'</div>'
+          +'<b>'+nm8(v.name)+'</b><small>'
+          +esc(v.box? ('票房 '+v.box) : ((v.year||'')+(v.score>=0?(' · '+v.score.toFixed(1)):'')))
+          +'</small></div>';
+      }
+      h+='</div></div>';
+    }
+    if(!h){ b.classList.remove('on'); return }
+    REC.blocks=bl;
+    b.innerHTML=h;
+    lazyImg(b);
+  });
+}
+$('recBox').addEventListener('click',function(e){
+  if(e.target.closest('#recShuf')){ recShuffle(); return }
+  var it=e.target.closest('.recIt'); if(!it) return;
+  var bk=+it.getAttribute('data-bk'), ri=+it.getAttribute('data-rj');
+  var v=REC.blocks&&REC.blocks[bk]&&REC.blocks[bk].list[ri];
+  if(v) openByName(v.name,v.year);
+});
+
+/* ---------- 加载小视频 ---------- */
+var _bvT=0;
+function bootVidShow(){
+  var w=$('bootVid'); if(!w) return;
+  if(S.mode && S.mode!=='home' && S.mode!=='search') return;   // 只有影片库/搜索时露脸
+  w.classList.add('on');
+  try{ var v=$('bvV'); v.muted=true; var pr=v.play(); if(pr&&pr.catch) pr.catch(function(){}); }catch(e){}
+  clearTimeout(_bvT);
+  _bvT=setTimeout(bootVidHide, 9000);       // 兜底：卡太久也别一直挂着
+}
+function bootVidHide(){
+  clearTimeout(_bvT);
+  var w=$('bootVid'); if(w) w.classList.remove('on');
+  try{ $('bvV').pause() }catch(e){}
+}
+/* ---------- 2026-12-26：动画跟着「当前页面有没有渲染完成」走 ----------
+   用户的话：当前页面渲染完成了就结束播放，没渲染完成就继续播。
+   判据只看网格里有没有真正的卡片（.card[data-i] 是数据卡，.skelcard 是占位）。
+   以前是「冷启动一定播、网络回来才收」——缓存直接画出来时页面上早有卡片了，
+   动画还挂着等接口；而请求被新的一次顶掉时（代际号不匹配直接 return）又永远收不掉。
+   现在一律以渲染结果为准。 */
+function pageRendered(){
+  var g=$('grid'); if(!g) return false;
+  if(g.style.display==='none') return false;
+  if(!g.getClientRects || g.getClientRects().length===0) return false;   /* 被别的页盖住/隐藏不算 */
+  return g.querySelectorAll('.card[data-i]').length>0;
+}
+function bootVidSync(){
+  if(pageRendered()) bootVidHide(); else bootVidShow();
+}
+
+function loadList(reset){
+  /* 只有「上滑加载更多」才需要防重入；切分类必须立刻发新请求。
+     以前这里是无条件 if(S.busy) return，快速点两个分类时第二次直接被吞，
+     界面上看着像「点了分类没反应」——这也是「分类不准」的一半原因。 */
+  if(!reset && (S.busy || S.done)){
+    /* 上一页还在路上就滚到了底：照样给忙碌提示。
+       以前这里直接 return，底部一直挂着「上滑加载更多」，用户只当是卡住了。 */
+    if(S.busy){
+      $('more').className='loadmore busy';
+      $('more').innerHTML='<span class="spin"></span>正在加载新电影…';
+    }
+    return;
+  }
+  if(reset){
+    S.pg=1; S.list=[]; S.done=false;
+    S.akhit=null; akHitClear();
+    /* 上次这个分类拉到的第一屏存在本地：一进来先把它画出来（图片也走 /img 的磁盘缓存），
+       不用干等源站那 5~9 秒。网络结果回来再整屏换掉（顺序还会按新种子打乱）。 */
+    var cached = lcGet(S.cat);
+    if(cached && cached.length && (!S.mode || S.mode==='home')){
+      S.list=cached; renderGrid(true);
+      bootVidSync();                /* 卡片已经画出来了 → 页面渲染完成 → 收掉动画 */
+    }else{
+      skelGrid(9);                  /* 还是骨架 → 没渲染完 → 播着等 */
+      bootVidShow();
+    }
+    /* 每次重进分类都换一个随机种子：后端照它把结果洗牌，
+       「第二次进来还是上次那一批电影」就是这么没的。 */
+    S.seed=((Math.random()*1e9)|0)+1;
+  }
+  if(!S.seed) S.seed=((Math.random()*1e9)|0)+1;
+  if(S.done) return;
+  S.busy=true;
+  var gen=(S.gen=(S.gen||0)+1);     /* 代际号：只认最新一次请求的结果 */
+  var catNow=S.cat, pgNow=S.pg;
+  $('more').className='loadmore busy';
+  $('more').innerHTML='<span class="spin"></span>正在加载新电影…';
+  addSkelGrid(3);
+  api('/api/list?t='+encodeURIComponent(catNow)+'&pg='+pgNow+'&n=60&rnd='+S.seed,function(j){
+    if(gen!==S.gen) return;         /* 过期响应，直接丢掉，别覆盖新分类的结果 */
+    S.busy=false;
+    if(!j||!j.list){
+      S.busy=false;
+      bootVidHide();
+      clearSkel();
+      $('more').className='loadmore';
+      $('more').innerHTML='<span style="color:#FF9C7A">加载失败</span> · 点这里重试';
+      $('more').onclick=function(){ $('more').onclick=null; loadList(true) };
+      return;
+    }
+    var add=j.list;
+    if(reset && add.length) lcPut(S.cat, add);
+    if(add.length<8) S.done=true;
+    /* 洗牌之后「加载更多」那页可能跟前面重复几条，按 标题+年份 去一次重 */
+    if(S.list.length){
+      var _seen={}, i0;
+      for(i0=0;i0<S.list.length;i0++) _seen[(S.list[i0].name||'')+'|'+(S.list[i0].year||'')]=1;
+      add=add.filter(function(v){ return !_seen[(v.name||'')+'|'+(v.year||'')] });
+    }
+    S.list=S.list.concat(add);
+    renderGrid(reset);
+    clearSkel();
+    if(reset) bootVidSync();          /* 渲染完了才收（还空着就继续播） */
+    $('more').className='loadmore';
+    if(!S.done){ S.pg++; $('more').innerHTML='上滑加载更多' }
+    else $('more').innerHTML=S.list.length?('— 共 '+S.list.length+' 部 —'):'';
+    if(!S.list.length){ $('grid').innerHTML='<div class="empty" style="grid-column:1/-1"><div class="big">▦</div>这个分类暂时没内容<br>换个分类看看</div>' }
+  });
+}
+
+/* 片名一行最多 8 个字：按「字」切开再 esc，英文/数字也算一个（用户 2026-12-26 要求）。
+   超过 8 个字就换到下一行——文字块贴封面底部，所以原来的行往上挪、新行写在原位。 */
+function nm8(v){
+  var s=v||''; if(s.length<=8) return esc(s);
+  var o='';
+  for(var i=0;i<s.length;i+=8){
+    o+='<span>'+esc(s.substr(i,8))+'</span>';   /* 每段一行：block + nowrap，一行正好最多 8 个字 */
+  }
+  return o;
+}
+function renderGrid(reset){
+  var h='';
+  for(var i=0;i<S.list.length;i++){
+    var v=S.list[i];
+    var pic=v.pic?('background:#212a37" data-src="'+esc(v.pic)):'';
+    h+='<div class="card hw" data-i="'+i+'"'+(i<15?(' style="animation-delay:'+(i*7)+'ms"'):'')+'>'
+      +'<div class="pic" style="'+(v.pic?'':'background:#212a37')+'"'+(v.pic?' data-src="'+esc(v.pic)+'" data-ref="'+esc(v.ref||'')+'"':'')+'>'
+      +(v.pic?'':'<div class="ph">'+esc((v.name||'?').charAt(0))+'</div>')+'</div>'
+      +(v.remarks?'<div class="badge">'+esc(v.remarks)+'</div>':'')
+      +'<div class="mask"><div class="nm">'+nm8(v.name)+'</div>'
+      +((v.year||(v.lines&&v.lines.length))?'<div class="rm">'+esc(v.year||'')+(v.lines&&Array.isArray(v.lines)&&v.lines.length>1?(' · '+v.lines.length+'线路'):'')+'</div>':'')+'</div></div>';
+  }
+  $('grid').innerHTML=h;
+  lazyImg($('grid'));
+  akHitRender();
+}
+/* 触底加载时先铺几张骨架卡：以前底部只有一句「加载中…」，而且离底 700px 就开始
+   预取，用户真拉到底时数据早就到了，看起来就是「明明卡住了，突然唰一下多一堆」。
+   现在拉到底能看见占位卡在转，数据到了原地替换。 */
+function addSkelGrid(n){
+  var g=$('grid'); if(!g) return;
+  var h='';
+  for(var i=0;i<n;i++) h+='<div class="card skelcard"><div class="pic skel"></div></div>';
+  g.insertAdjacentHTML('beforeend',h);
+}
+function clearSkel(){
+  var g=$('grid'); if(!g) return;
+  var a=g.querySelectorAll('.skelcard');
+  for(var i=0;i<a.length;i++) if(a[i].parentNode) a[i].parentNode.removeChild(a[i]);
+}
+/* 榜单海报：豆瓣图带 Referer 才给（不带直接 418），偶尔抖一下就裂。
+   给它一次重试，再不行就显示首字占位，别留一个破图标。 */
+function rkImgErr(el){
+  if(!el._t){ el._t=1;
+    var s=el.getAttribute('src');
+    setTimeout(function(){ el.setAttribute('src', s+(s.indexOf('?')>0?'&':'?')+'t='+Date.now()) },700);
+    return;
+  }
+  var d=document.createElement('div');
+  d.className='rkPic';
+  d.textContent=(el.getAttribute('alt')||'?').charAt(0);
+  d.style.cssText='display:flex;align-items:center;justify-content:center;color:#6f7a8c;font-size:18px';
+  if(el.parentNode) el.parentNode.replaceChild(d,el);
+}
+
+function lazyImg(root){
+  var imgs=root.querySelectorAll('.pic[data-src]');
+  for(var i=0;i<imgs.length;i++){
+    (function(el){
+      if(el._done) return; el._done=1;
+      /* 直连采集站的图有三个坑：有的站校验 Referer 直接 403（灰块）、没有本地缓存
+         （每次进列表重下几十张，弱网等很久）、几十张并发把连接数占满连接口都排不上。
+         统一走本地 /img：带 Referer 取一次、落磁盘缓存，之后毫秒级命中。 */
+      var raw=el.getAttribute('data-src');
+      var src='/img?u='+encodeURIComponent(raw)+'&r='+encodeURIComponent(el.getAttribute('data-ref')||'');
+      var im=new Image();
+      var tries=0;
+      im.onload=function(){ el.style.backgroundImage='url("'+src+'")'; el.style.backgroundSize='cover';
+        el.style.backgroundPosition='center'; el.classList.remove('skel'); var ph=el.querySelector('.ph'); if(ph) ph.remove() };
+      /* 取不到别留一块黑：重试一次，还不行就摆上片名首字（和榜单头像一个处理） */
+      im.onerror=function(){
+        if(tries++<1){ setTimeout(function(){ im.src=src+'&t='+Date.now() },900); return }
+        el._done=0; el.classList.remove('skel');
+        if(!el.querySelector('.ph')){
+          var d=document.createElement('div'); d.className='ph';
+          var nmEl=(el.parentNode&&el.parentNode.querySelector('.nm'))||null;
+          d.textContent=((nmEl&&nmEl.textContent)||'?').charAt(0);
+          el.appendChild(d);
+        }
+      };
+      im.src=src;
+    })(imgs[i]);
+  }
+}
+$('grid').addEventListener('click',function(e){
+  var hk=e.target.closest('#akHit');
+  if(hk){ showActor(hk.getAttribute('data-ak')||'', S.akhit?S.akhit.j:null); return }
+  var c=e.target.closest('.card'); if(!c) return;
+  if(!c.hasAttribute('data-i')) return;           /* 骨架占位卡，点了也没有对应片 */
+  var v=S.list[+c.getAttribute('data-i')];
+  if(v) openDetail(v);
+});
+$('btnRefresh').addEventListener('click',function(){ S.busy=false; loadList(true) });
+
+/* 滚动加载 + 隐藏顶栏 + 回顶。
+   影片库模式下滚动的是右列 #libMain（外层 #scroller 已 overflow:hidden），
+   所以同一个处理函数要挂到两个容器上。 */
+function onBodyScroll(sc){
+  if(sc.scrollTop>140){ $('top').classList.add('hide'); $('cats').classList.add('hide') }
+  else { $('top').classList.remove('hide'); $('cats').classList.remove('hide') }
+  /* 顶栏收起时，正文的 top 也要跟着收到 0 —— 不然上面会留一条 104px 的黑框挡着（用户反馈） */
+  applyTopOffset();
+  $('fab').classList.toggle('show',sc.scrollTop>560);
+  if(sc.scrollTop+sc.clientHeight>sc.scrollHeight-700) loadList(false);
+}
+$('scroller').addEventListener('scroll',function(){ onBodyScroll($('scroller')) },{passive:true});
+$('libMain').addEventListener('scroll',function(){ onBodyScroll($('libMain')) },{passive:true});
+$('fab').addEventListener('click',function(){
+  var sc=S.lib?$('libMain'):$('scroller');
+  sc.scrollTo({top:0,behavior:'smooth'});
+});
+
+/* ---------- 下拉刷新（2026-12-26 新增） ----------
+   列表已经滚到顶再往下拽 → 显示提示 → 松手就重新拉这一屏。
+   只作用在影片库（其它页是 #pgbox 里的列表，拽下来重拉没意义）。 */
+(function(){
+  var sc=$('scroller'), tip=$('pullTip'), txt=$('pullTxt');
+  if(!sc||!tip) return;
+  var y0=0, dist=0, on=false, busy=false, TRIG=56, LIMIT=92;
+  /* 2026-12-26：提示挪到最底下（tab 上方），固定在 CSS 里，不再跟着顶栏高度算 top */
+  function anchor(){}
+  function setDist(d){
+    dist=d; anchor();
+    tip.style.opacity=d>0?1:0;
+    /* 提示条现在贴在屏幕底部（tab 上方）：不能再往下推，否则会被推出屏幕外看不见。
+       改成「从下面滑上来」：起始下沉 18px，一拉就归位。 */
+    var off=Math.max(0, 18-d*0.6);
+    tip.style.transform='translate3d(0,'+off+'px,0)';
+    tip.classList.toggle('arm', d>=TRIG);
+    if(!busy) txt.textContent=(d>=TRIG?'松手刷新':'下拉刷新');
+  }
+  sc.addEventListener('touchstart',function(e){
+    if(busy||sc.scrollTop>0){ on=false; return }
+    if((S.mode&&S.mode!=='home')){ on=false; return }
+    y0=e.touches[0].clientY; on=true; dist=0;
+  },{passive:true});
+  sc.addEventListener('touchmove',function(e){
+    if(!on||busy) return;
+    var dy=e.touches[0].clientY-y0;
+    if(dy<=0){ if(dist>0) setDist(0); return }
+    if(sc.scrollTop>0){ on=false; setDist(0); return }
+    var d=Math.min(LIMIT, dy*0.5);
+    setDist(d);
+    if(d>6 && e.cancelable) e.preventDefault();
+  },{passive:false});
+  function end(){
+    if(!on||busy){ on=false; return }
+    on=false;
+    if(dist>=TRIG){
+      busy=true; tip.classList.add('busy'); tip.style.opacity=1;
+      anchor(); tip.style.transform='translate3d(0,0,0)';
+      txt.textContent='正在刷新…';
+      var t0=Date.now();
+      S.busy=false; S.done=false; loadList(true);
+      var iv=setInterval(function(){
+        var waited=Date.now()-t0;
+        if((!S.busy&&waited>260)||waited>9000){
+          clearInterval(iv); busy=false;
+          tip.classList.remove('busy'); setDist(0);
+          if(waited>9000) tip('刷新超时，稍后再试',1600);
+        }
+      },110);
+    } else setDist(0);
+  }
+  sc.addEventListener('touchend',end,{passive:true});
+  sc.addEventListener('touchcancel',end,{passive:true});
+})();
+
+/* ============================================================
+   搜索 + 联想
+   ============================================================ */
+var sTimer=0, sLive=0;
+function onlySync(){
+  var r=$('onlyRow'); if(!r) return;
+  var v=($('sinput')&&$('sinput').value||'').trim();
+  r.classList.toggle('show', !!v);
+  var b=$('onlyBtn'); if(b) b.classList.toggle('on', !!S.onlyUser);
+  var f=$('fzBtn'); if(f) f.classList.toggle('on', !!S.fuzzy);
+}
+/* 布尔开关：只搜「自己加的源 + 13 个可选源」 */
+$('onlyBtn').addEventListener('click',function(){
+  S.onlyUser=!S.onlyUser;
+  onlySync();
+  var kw=($('sinput').value||'').trim();
+  if(kw) doSearch(kw);
+});
+/* 布尔开关：模糊匹配（空结果时用豆瓣/必应纠错、截短词再搜一次） */
+$('fzBtn').addEventListener('click',function(){
+  S.fuzzy=!S.fuzzy;
+  onlySync();
+  var kw=($('sinput').value||'').trim();
+  if(kw) doSearch(kw);
+});
+$('sinput').addEventListener('input',function(){
+  var v=this.value.trim();
+  clearTimeout(sTimer);
+  clearTimeout(sLive);
+  onlySync();
+  /* 2026-12-26 用户要求：框里有字 → 下面渲染的就是搜索结果（打字就搜，不用按回车）；
+     没字 → 回随机推荐。 */
+  if(!v){ showDrop([]); exitSearch(); return }
+  sLive=setTimeout(function(){ doSearch(v,true) }, 450);
+  sTimer=setTimeout(function(){
+    api('/api/suggest?kw='+encodeURIComponent(v),function(j){
+      var sug=(j&&j.list)||[];
+      var hist=S.skw.filter(function(k){ return k.indexOf(v)>=0 }).slice(0,4);
+      var all=[]; var seen={};
+      hist.forEach(function(k){ if(!seen[k]){seen[k]=1;all.push({t:k,kind:'历史'})} });
+      sug.forEach(function(k){ if(!seen[k]){seen[k]=1;all.push({t:k,kind:'联想'})} });
+      showDrop(all);
+    });
+  },160);
+});
+$('sinput').addEventListener('focus',function(){
+  if(!this.value.trim()){ showDrop(S.skw.slice(0,6).map(function(k){return {t:k,kind:'历史'}})) }
+});
+$('sclr').addEventListener('click',function(){
+  $('sinput').value=''; clearTimeout(sLive); showDrop([]); onlySync(); exitSearch();
+});
+/* ---------- 右半边：按演员找影片（2026-12-26 用户要求把入口收进顶栏） ---------- */
+var aTimer=0;
+$('ainput').addEventListener('input',function(){
+  var v=this.value.trim();
+  clearTimeout(aTimer);
+  if(v.length<2) return;
+  aTimer=setTimeout(function(){ showActor(v) }, 420);
+});
+$('ainput').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){ clearTimeout(aTimer); this.blur(); showActor(this.value.trim()) }
+});
+$('aclrx').addEventListener('click',function(){
+  $('ainput').value=''; clearTimeout(aTimer); this.blur && this.blur();
+  if($('pageActor').classList.contains('show')) pgClose('pageActor');
+});
+/* 下拉贴搜索框正下方：按 #sbox 底边算 top（键盘弹起时 wrapper 会跟着缩，位置自然对） */
+function dropPos(){
+  var d=$('sdrop'), b=$('sbox'); if(!d||!b) return;
+  var r=b.getBoundingClientRect();
+  d.style.top=Math.round(r.bottom+6)+'px';
+  d.style.left=Math.round(r.left)+'px';
+  d.style.right='auto';
+  d.style.width=Math.round(r.width)+'px';
+}
+try{ if(window.visualViewport) window.visualViewport.addEventListener('resize',dropPos) }catch(e){}
+window.addEventListener('resize',function(){ if($('sdrop').classList.contains('show')) dropPos() });
+
+function showDrop(arr){
+  var d=$('sdrop');
+  if(!arr||!arr.length){ d.classList.remove('show'); d.innerHTML=''; return }
+  dropPos();
+  setTimeout(dropPos,50);   /* 聚焦后布局还会动一下（#sinput 有缩放动画），再校一次 */
+  var h=''; var hasHist=0;
+  for(var i=0;i<arr.length;i++){
+    var ist=arr[i].kind==='历史';
+    if(ist) hasHist=1;
+    h+='<div class="srow" data-k="'+esc(arr[i].t)+'"><span class="k">'+esc(arr[i].kind)+'</span>'
+      +'<span class="t">'+esc(arr[i].t)+'</span>'
+      +(ist?'<span class="del" data-dk="'+esc(arr[i].t)+'">×</span>':'')+'</div>';
+  }
+  // 只要下拉里有历史条目，就给一个清空入口（单条删除在每行右边的 ×）
+  if(hasHist) h+='<div class="srow" style="justify-content:center"><span class="clr" id="skwClr">清空搜索历史</span></div>';
+  d.innerHTML=h; d.classList.add('show');
+}
+$('sdrop').addEventListener('click',function(e){
+  // 单条删除
+  var x=e.target.closest('.del');
+  if(x){
+    e.stopPropagation();
+    var dk=x.getAttribute('data-dk');
+    S.skw=S.skw.filter(function(k){ return k!==dk });
+    lss('kx_skw',S.skw);
+    var cur=$('sinput').value.trim();
+    showDrop(cur?S.skw.filter(function(k){return k.indexOf(cur)>=0}).map(function(k){return {t:k,kind:'历史'}})
+                 :S.skw.slice(0,6).map(function(k){return {t:k,kind:'历史'}}));
+    return;
+  }
+  // 清空搜索历史（点两下才真清，免得误触）
+  var c=e.target.closest('#skwClr');
+  if(c){
+    e.stopPropagation();
+    if(c.getAttribute('data-armed')==='1'){
+      S.skw=[]; lss('kx_skw',S.skw); showDrop([]);
+      tip('搜索历史已清空',1600);
+    }else{
+      c.setAttribute('data-armed','1');
+      c.textContent='再点一次清空';
+      c.classList.add('warn');
+    }
+    return;
+  }
+  var r=e.target.closest('.srow'); if(!r) return;
+  var k=r.getAttribute('data-k');
+  $('sinput').value=k; $('sdrop').classList.remove('show');
+  doSearch(k);
+});
+$('sinput').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){ clearTimeout(sLive); this.blur(); doSearch(this.value.trim()) }
+});
+/* 列表一滚动也收起（手指一划不算点空白，但下拉挂着挡视线） */
+$('scroller').addEventListener('scroll',function(){
+  var d=$('sdrop'); if(d&&d.classList.contains('show')) d.classList.remove('show');
+},{passive:true});
+/* 详情页简介：点一下展开 / 再点收起（默认 3 行，超了显示不全） */
+$('dDesc').addEventListener('click',function(){
+  var o=this.classList.toggle('open');
+  var m=this.querySelector('.more');
+  if(m) m.textContent=o?' 收起 ▴':' 展开全文 ▾';
+});
+/* 联想/历史下拉：点别处就收起（2026-12-26 用户要求）。
+   以前只有选一条或按回车才收，点空白处一直挂着挡在列表上面。
+   注意要放过 sdrop 内部的点击（那是有意的选一条/删历史），也不能把搜索框自己的聚焦搞坏。 */
+document.addEventListener('pointerdown',function(e){
+  var d=$('sdrop'); if(!d||!d.classList.contains('show')) return;
+  var t=e.target;
+  if(t.closest&&(t.closest('#sdrop')||t.closest('#sbox'))) return;
+  d.classList.remove('show');
+},true);
+document.addEventListener('focusin',function(e){
+  var d=$('sdrop'); if(!d||!d.classList.contains('show')) return;
+  var t=e.target;
+  if(t.closest&&(t.closest('#sdrop')||t.closest('#sbox'))) return;
+  d.classList.remove('show');
+});
+
+/* ---------- 搜索命中演员：主页搜索内置「按演员找影片」 ---------- */
+function akHitClear(){ S.akhit=null }
+function akHitRender(){
+  var o=$('akHit'); if(o&&o.parentNode) o.parentNode.removeChild(o);
+  var a=S.akhit; if(!a||!a.n) return;
+  var d=document.createElement('div');
+  d.id='akHit'; d.className='akHit'; d.setAttribute('data-ak', a.kw);
+  d.innerHTML='<b>按演员找影片</b><span>'+esc(a.name)+' · 共 '+a.n+' 部</span><em>查看 →</em>';
+  document.body.appendChild(d);
+  /* 12 秒没人理就自己收掉，别一直压在片子上面 */
+  clearTimeout(window.__akT);
+  window.__akT=setTimeout(function(){ akHitClear(); akHitRender(); },12000);
+}
+
+/* 清空搜索框（或按清空按钮）：回到影片库该分类的随机推荐。
+   规则就一条：框里有字=搜索，没字=推荐（2026-12-26 用户要求）。 */
+function exitSearch(){
+  clearTimeout(sLive);
+  if(S.searchStream){ try{ S.searchStream.abort(); }catch(e){} S.searchStream=null; }
+  if(S.mode==='search'){
+    S.mode='home'; S.done=false; S.busy=false;
+    S.akhit=null; akHitClear();
+    $('hTitle').textContent='影片库';
+    $('smFix').style.display='none'; $('smFix').innerHTML='';
+    showHome(); recShow(true);
+    loadList(true);
+  }
+}
+
+function doSearch(kw, live){
+  if(!kw){ exitSearch(); return }
+  /* 只有按回车才记搜索历史；打字过程中的 live 搜索不记（否则历史会被一堆半截词塞满） */
+  if(!live){
+    S.skw=[kw].concat(S.skw.filter(function(x){return x!==kw})).slice(0,20);
+    lss('kx_skw',S.skw);
+  }
+  S.mode='search'; S.done=true;
+  $('smFix').style.display='none'; $('smFix').innerHTML='';
+  /* 从任意 tab 里搜：把界面切回主页并点亮对应的 tab */
+  try{
+    document.body.classList.add('home');
+    setSearchBar(true);
+    var tcs=$('tab').children;
+    for(var ti=0;ti<tcs.length;ti++) tcs[ti].classList.toggle('on',tcs[ti].getAttribute('data-t')==='home');
+    pgCloseAll();
+  }catch(e){}
+  showHome();
+  setLibMode(false);
+  recShow(false);
+  /* 关键：把 loadList 的代际号往前推一格。
+     不推的话，首页那批列表请求（可能还在路上）回来时 gen 照样对得上，
+     直接把刚铺好的搜索骨架盖回旧列表 —— 表现就是「按回车第一次还是原内容，
+     再按一次才出结果」。 */
+  S.gen=(S.gen||0)+1; S.busy=false;
+  $('hTitle').textContent='「'+kw+'」';
+  skelGrid(9);
+  $('more').textContent='搜索中…';
+  /* 代际号：连打两次搜索，先发的可能后到。不认代际号就会拿旧关键词的结果
+     盖掉新关键词的（标题写着 B、列表却是 A）。loadList 早就有这个保护，这里补齐。 */
+  var gen=(S.sgen=(S.sgen||0)+1);
+  S.akhit=null;
+  /* 10 秒还没结果就直说找不到，别让界面一直挂着「搜索中…」 */
+  clearTimeout(window.__sT);
+  window.__sT=setTimeout(function(){
+    if(gen!==S.sgen || S.mode!=='search') return;
+    S.busy=false;
+    if(!S.list.length){
+      $('grid').innerHTML='<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>找不到「'+esc(kw)+'」<br>等了 10 秒还没结果，换个名字试试</div>';
+      $('more').textContent='';
+    }
+  },10000);
+  /* 流式搜索（SSE）：哪个源先搜到就先显示哪批，卡片线路数随合并实时增加；模糊纠错留作无结果兜底 */
+  if(S.searchStream){ try{ S.searchStream.abort(); }catch(e){} S.searchStream=null; }
+  clearTimeout(window.__sT);
+  window.__sT=setTimeout(function(){
+    if(gen!==S.sgen || S.mode!=='search') return;
+    if(!S.list.length) $('more').textContent='部分源响应较慢，仍在继续搜…';
+  },9000);
+  var sUrl='/api/search/stream?kw='+encodeURIComponent(kw)+(S.onlyUser?'&only=1':'');
+  S.searchStream=sseFetch(sUrl,function(j){
+    if(gen!==S.sgen || S.mode!=='search') return;
+    if(j.type==='list'){
+      if(j.list && j.list.length){
+        clearTimeout(window.__sT);
+        S.list=j.list;
+        renderGrid(true);
+        $('more').textContent='边搜边出 · 已回 '+(j.doneSrc||0)+'/'+(j.srcTotal||0)+' 源 · 找到 '+S.list.length+' 部…';
+      }else if(S.list.length){
+        $('more').textContent='边搜边出 · 已回 '+(j.doneSrc||0)+'/'+(j.srcTotal||0)+' 源 · 找到 '+S.list.length+' 部…';
+      }
+    }
+  },function(err){
+    if(gen!==S.sgen) return;
+    clearTimeout(window.__sT);
+    S.searchStream=null;
+    if(S.list.length){
+      renderGrid(true);
+      $('more').textContent='— 共 '+S.list.length+' 部 —';
+      return;
+    }
+    if(!live && S.fuzzy){
+      /* 精确/前缀流式一圈无结果：回退原模糊纠错接口再试一次 */
+      api('/api/search?kw='+encodeURIComponent(kw)+(S.onlyUser?'&only=1':'')+'&fuzzy=1',function(j){
+        if(gen!==S.sgen || S.mode!=='search') return;
+        S.list=(j&&j.list)||[];
+        if(S.list.length){
+          renderGrid(true);
+          $('more').textContent='— 共 '+S.list.length+' 部 —';
+          if(j.fix){
+            var fb=$('smFix');
+            fb.innerHTML='模糊匹配：按纠错词 <b>'+esc(j.fix)+'</b> 搜到';
+            fb.style.display='block';
+          }
+        }else{
+          $('grid').innerHTML='<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>没找到「'+esc(kw)+'」<br>换个名字试试</div>';
+          $('more').textContent='';
+        }
+      });
+      return;
+    }
+    $('grid').innerHTML='<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>没找到「'+esc(kw)+'」<br>'+(S.fuzzy?'':'模糊匹配已关闭<br>')+'换个名字试试</div>';
+    $('more').textContent='';
+  });
+}
+
+/* ============================================================
+   详情页
+   ============================================================ */
+function openDetail(v){
+  S.d=v; S.line=0; S.p.line=0; S.p.err=0;
+  $('dName').textContent=v.name||'—';
+  var _dp=picp(v.pic,v.ref);
+  $('dPic').src=_dp;
+  $('dPic').style.opacity=_dp?1:0;
+  $('dBg').style.backgroundImage=_dp?('url("'+_dp+'")'):'none';
+  var tg='';
+  if(v.year) tg+='<span>'+esc(v.year)+'</span>';
+  if(v.cat) tg+='<span>'+esc(v.cat)+'</span>';
+  if(v.type && v.type!==v.cat) tg+='<span>'+esc(v.type)+'</span>';
+  if(v.area) tg+='<span>'+esc(v.area)+'</span>';
+  if(v.eps) tg+='<span>'+v.eps+' 集</span>';
+  $('dTags').innerHTML=tg;
+  var _dc=$('dDesc'); _dc.classList.remove('open');
+  _dc.textContent=v.desc||v.remarks||'暂无简介';
+  /* 只有真的被钳住（内容比 3 行高）才提示「展开」 */
+  setTimeout(function(){
+    try{
+      if(_dc.scrollHeight>_dc.clientHeight+2){
+        _dc.insertAdjacentHTML('beforeend','<span class="more"> 展开全文 ▾</span>');
+      }
+    }catch(e){}
+  },30);
+  // 收藏态
+  var isFav=S.fav.some(function(x){ return x.src===v.src&&x.id===v.id });
+  $('dFav').textContent=isFav?'★ 已收藏':'★ 收藏';
+  $('dFav').style.color=isFav?'#ff5a52':'';
+  // 线路：先展示已有线路并启动全网流式加载，搜到哪个源就先补哪条（保持当前选中下标不动）
+  $('dLines').innerHTML='';
+  v.__userLine=false;
+  $('detail').classList.add('show','in');
+  if(!v.lines||!v.lines.length){
+    $('dLines').innerHTML='<div class="lchip on">正在搜全网线路…</div>';
+    $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">线路正在逐源加载，出来一条显示一条…</div>';
+    startLineStream(v, true, function(j, done){
+      if(S.d!==v) return;
+      if(v.lines && v.lines.length){
+        if(!v.__booted){ v.__booted=true; if(!S.d.__userLine){ S.line=0; loadEps(0); } }
+      }else if(done && !v.__fbTried){
+        /* 流式一圈下来仍空：退回原单源按主键重找兜底 */
+        v.__fbTried=true; fetchLines(v,0);
+      }
+    });
+  }else{
+    drawLines(v);
+    loadEps(0);
+    startLineStream(v, false, null);
+  }
+  // 断点续播文案
+  var h=histOf(v);
+  $('dPlay').textContent = h ? ('▶ 继续看 '+h.epName) : '▶ 立即播放';
+}
+/** 画线路条（详情页与收藏共用一套画法，别再各写一份） */
+function sseFetch(url, onMsg, onEnd){
+  var ctrl=null, aborted=false;
+  try{ ctrl=new AbortController(); }catch(e){}
+  function handleChunk(chunk){
+    var lines=chunk.split(/\r?\n/), data='';
+    for(var i=0;i<lines.length;i++){
+      if(lines[i].indexOf('data:')===0) data+=lines[i].slice(5).replace(/^\s/,'');
+    }
+    if(!data) return;
+    var j=null; try{ j=JSON.parse(data); }catch(e){}
+    if(j) onMsg&&onMsg(j);
+  }
+  fetch(url, ctrl?{signal:ctrl.signal}:{}).then(function(r){
+    if(!r.ok) throw new Error('http '+r.status);
+    if(r.body && r.body.getReader){
+      var reader=r.body.getReader(), dec=new TextDecoder('utf-8'), buf='';
+      function pump(){
+        return reader.read().then(function(res){
+          if(aborted) return;
+          if(res.done){
+            if(buf.trim()) handleChunk(buf);
+            onEnd&&onEnd(false);
+            return;
+          }
+          buf+=dec.decode(res.value,{stream:true});
+          var pos;
+          while((pos=buf.indexOf('\n\n'))>=0){ handleChunk(buf.slice(0,pos)); buf=buf.slice(pos+2); }
+          return pump();
+        });
+      }
+      return pump();
+    }
+    /* 老安卓 WebView 不支持 ReadableStream 时的兜底：等整段文本回来后逐帧派发，功能照样可用 */
+    return r.text().then(function(txt){
+      if(aborted) return;
+      var parts=txt.split(/\n\n/);
+      for(var i=0;i<parts.length;i++) if(parts[i].trim()) handleChunk(parts[i]);
+      onEnd&&onEnd(false);
+    });
+  }).catch(function(){ if(!aborted) onEnd&&onEnd(true); });
+  return { abort:function(){ aborted=true; try{ if(ctrl) ctrl.abort(); }catch(e){} } };
+}
+
+/* 线路增量合并：同名原位替换补 lid，新线路只追加到末尾 —— 正在看/选的线路下标永不漂移 */
+function mergeLineItems(v, items){
+  if(!Array.isArray(v.lines)) v.lines=[];
+  for(var i=0;i<items.length;i++){
+    var it=items[i]; if(!it||!it.from) continue;
+    var from=it.from, pos=from.indexOf('·'), raw=(pos>=0?from.slice(pos+1):from), found=-1, j;
+    for(j=0;j<v.lines.length;j++){
+      var old=v.lines[j]; if(!old) continue;
+      if(old.from===from){ found=j; break; }
+    }
+    if(found<0 && raw){
+      for(j=0;j<v.lines.length;j++){
+        var old2=v.lines[j]; if(!old2) continue;
+        if(!old2.lsrc || old2.lsrc===it.lsrc){
+          if(old2.from===raw || (old2.from && old2.from.indexOf(raw+' ·')===0)){ found=j; break; }
+        }
+      }
+    }
+    if(found>=0) v.lines[found]=it;
+    else v.lines.push(it);
+  }
+}
+
+function syncDetailLinesDom(v){
+  if(S.d!==v) return;
+  var box=$('dLines'); if(!box) return;
+  var arr=(v.lines && Array.isArray(v.lines)) ? v.lines : [];
+  var kids=box.children, rebuild=(arr.length===0);
+  if(!rebuild){
+    if(kids.length>arr.length) rebuild=true;
+    else for(var i=0;i<kids.length;i++) if(kids[i].getAttribute('data-l')!==String(i)){ rebuild=true; break; }
+  }
+  if(rebuild) box.innerHTML='';
+  var st=S.line||0;
+  for(var i=0;i<arr.length;i++){
+    var l=arr[i]||{}, txt=esc(l.from||l.name||('线路'+(i+1)))+' ·'+(l.n||0)+'集';
+    var chip=box.children[i];
+    if(!chip) box.insertAdjacentHTML('beforeend','<div class="lchip'+(i===st?' on':'')+'" data-l="'+i+'">'+txt+'</div>');
+    else { if(chip.innerHTML!==txt) chip.innerHTML=txt; chip.classList.toggle('on', i===st); }
+  }
+}
+
+/* 流式线路会话：详情页、历史、选集弹窗共用同一条流，搜到一个源就先显示一批 */
+function startLineStream(v, force, cb){
+  if(!v) return null;
+  var ls=v.__ls;
+  if(ls && !force){
+    if(!ls.done){ if(cb) ls.cbs.push(cb); return ls; }
+    if(cb){ try{ cb({type:'done', cached:true, found:(v.lines||[]).length}, true); }catch(e){} }
+    return ls;
+  }
+  if(ls && ls.abort){ try{ ls.abort(); }catch(e){} }
+  ls=v.__ls={ done:false, cbs:cb?[cb]:[], abort:null };
+  ls.abort=sseFetch('/api/lines/stream?src='+encodeURIComponent(v.src||'')+'&id='+encodeURIComponent(v.id||'')+'&name='+encodeURIComponent(v.name||''),function(j){
+    if(v.__ls!==ls) return;
+    if(j.type==='lines'){
+      mergeLineItems(v, j.items||[]);
+      if(S.d===v) syncDetailLinesDom(v);
+      for(var i=0;i<ls.cbs.length;i++) try{ ls.cbs[i](j, false); }catch(e){}
+    }else if(j.type==='done'){
+      ls.done=true;
+      for(var i=0;i<ls.cbs.length;i++) try{ ls.cbs[i](j, true); }catch(e){}
+    }
+  },function(){
+    if(v.__ls!==ls) return;
+    if(!ls.done){
+      ls.done=true;
+      for(var i=0;i<ls.cbs.length;i++) try{ ls.cbs[i]({type:'done', interrupted:true, found:(v.lines||[]).length}, true); }catch(e){}
+    }
+  });
+  return ls;
+}
+
+function drawLines(v){
+  syncDetailLinesDom(v);
+}
+
+/** 把拿到的线路写回收藏记录，下次进来不用再等网络 */
+function favPatch(v){
+  var ch=false;
+  for(var k=0;k<S.fav.length;k++){
+    if(S.fav[k].src===v.src&&S.fav[k].id===v.id){
+      S.fav[k].lines=(v.lines||[]).map(function(l){return {from:l.from,n:l.n}});
+      if(v.ref) S.fav[k].ref=v.ref;
+      if(v.pic) S.fav[k].pic=v.pic;
+      ch=true; break;
+    }
+  }
+  if(ch) lss('kx_fav',S.fav);
+}
+
+/** 把后端给的详情合并进当前条目并重画 */
+function applyDetail(v,j){
+  v.lines=j.lines;
+  if(j.ref) v.ref=j.ref;
+  if(j.eps) v.eps=j.eps;
+  if(j.pic) v.pic=j.pic;
+  favPatch(v);
+  if(S.d===v){ drawLines(v); loadEps(0) }
+}
+
+/**
+ * 补线路（只在后端线路表和页面上对不上时才调用，会慢几秒）。
+ *
+ * 后端 all=1 会按片名全网搜一次再跨源合并，返回的线路表跟搜索页看到的一致，
+ * line 索引才对得上。合并结果顺便写回收藏，下次直接命中。
+ * 全网都没这部片时退回到单源结果（至少还能看）。
+ */
+function fetchLines(v,depth){
+  var q='/api/detail?all=1&src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)
+        +'&name='+encodeURIComponent(v.name||'');
+  api(q,function(j){
+    var dl=(j&&j.lines)||[];
+    if(dl.length){ applyDetail(v,j); return }
+    /* all=1 也没拿到（片名太怪、搜索全挂）：退回单源详情试一次 */
+    api('/api/detail?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)
+        +'&name='+encodeURIComponent(v.name||''),function(j2){
+      if(j2&&j2.lines&&j2.lines.length){ applyDetail(v,j2); return }
+      failLines(v,j2||j);
+    });
+  });
+}
+
+function failLines(v,j){
+  var why=(j&&j.err==='no source')?'这部片的来源已被移除':'当前来源里已经找不到这部片';
+  $('dLines').innerHTML='<div class="lchip">—</div>';
+  $('dEps').innerHTML='<div class="empty" style="grid-column:1/-1">'+why
+    +'<br>去设置里加一个新源，或者从影片库重新搜一次</div>';
+  tip(why,2200);
+}
+
+function drawEps(j){
+  S.eps=j.eps;
+  var h='';
+  for(var i=0;i<j.eps.length;i++){
+    h+='<div class="ep" data-e="'+i+'">'+esc(j.eps[i].name)+'</div>';
+  }
+  $('dEps').innerHTML=h;
+  $('dEpT').textContent='选集（'+(j.eps.length||0)+' 集 · '+esc(j.lineName||'')+'）';
+}
+
+function loadEps(li){
+  var v=S.d; if(!v) return;
+  S.line=li;
+  var cs=$('dLines').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',+cs[i].getAttribute('data-l')===li);
+  /* 选集也在本地存一份（7 天有效）：点开详情页/点「立即播放」时先拿上次那一份顶上，
+     不用干等 /api/play 一个来回。网络回来再换成新的。 */
+  var _elo=(v.lines && v.lines[li]) || null;
+  var ek='kx_eps:'+v.src+':'+v.id+':'+((_elo&&_elo.lid)?_elo.lid:li);
+  var cached=null;
+  try{ cached=JSON.parse(localStorage.getItem(ek)||'null') }catch(e){}
+  if(cached && cached.eps && cached.eps.length && (Date.now()-(cached.ts||0))<7*86400000){
+    drawEps(cached);
+  }else{
+    $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">读取选集…</div>';
+  }
+  var _lo=(v.lines && v.lines[li]) || null;
+  var _pq=(_lo && _lo.lid) ? ('/api/play?lid='+encodeURIComponent(_lo.lid))
+      : ('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line='+li
+         +'&name='+encodeURIComponent(v.name||''));
+  api(_pq,function(j){
+    if(j&&j.err==='line changed'){
+      /* 后端只认得 '+j.lines+' 条线路，页面上那条不在里面。刷新线路表重试一次。 */
+      $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">正在同步线路表（几秒）…</div>';
+      tip('正在同步完整线路表',1800);
+      fetchLines(v,1);
+      return;
+    }
+    if(!j||!j.eps){
+      var why=(j&&j.err==='no source')?'这部片的来源已被移除':(j&&j.err==='not found'?'当前来源里已经找不到这部片':'这条线路取不到选集');
+      $('dEps').innerHTML='<div class="empty" style="grid-column:1/-1">'+why+'</div>';
+      return }
+    drawEps(j);
+    try{ localStorage.setItem(ek, JSON.stringify({ts:Date.now(),eps:j.eps,lineName:j.lineName})) }catch(e){}
+  });
+}
+$('dLines').addEventListener('click',function(e){
+  var t=e.target.closest('.lchip'); if(!t) return;
+  if(S.d) S.d.__userLine=true;
+  loadEps(+t.getAttribute('data-l'));
+});
+$('dEps').addEventListener('click',function(e){
+  var t=e.target.closest('.ep'); if(!t) return;
+  playAt(+t.getAttribute('data-e'));
+});
+$('dPlay').addEventListener('click',function(){
+  var h=histOf(S.d);
+  playAt(h?h.ep:0);
+});
+$('dFav').addEventListener('click',function(){
+  var v=S.d; if(!v) return;
+  var i=-1;
+  for(var k=0;k<S.fav.length;k++) if(S.fav[k].src===v.src&&S.fav[k].id===v.id) i=k;
+  if(i>=0){ S.fav.splice(i,1); $('dFav').textContent='★ 收藏'; $('dFav').style.color='' }
+  else{ S.fav.unshift({src:v.src,id:v.id,name:v.name,pic:v.pic,year:v.year,eps:v.eps,ts:Date.now(),
+      ref:v.ref||'',
+      /* 线路快照：以前只存 src+id，进程重启后后端缓存空了就再也拿不到线路，
+         收藏等于废掉。存一份当时看到的线路，进来立刻能画，不用等网络。 */
+      lines:(v.lines||[]).map(function(l){return {from:l.from,n:l.n}})});
+    S.fav=S.fav.slice(0,200); $('dFav').textContent='★ 已收藏'; $('dFav').style.color='#ff5a52' }
+  lss('kx_fav',S.fav);
+});
+function histOf(v){
+  if(!v) return null;
+  for(var i=0;i<S.hist.length;i++){
+    var h=S.hist[i];
+    if(h.src===v.src&&h.id===v.id) return h;
+  }
+  return null;
+}
+
+/* ============================================================
+   播放器
+   ============================================================ */
+var vid=$('vid'), hls=null;
+
+function playAt(i){
+  var v=S.d; if(!v||!S.eps||!S.eps.length) return;
+  // 正在投屏：选集就等于在电视上换集，本地不播
+  if(CAST.on && CAST.i>=0){
+    if(i<0) i=0; if(i>=S.eps.length) i=S.eps.length-1;
+    var e2=S.eps[i];
+    S.p.vod=v; S.p.eps=S.eps; S.p.i=i; S.p.offlineId=null;
+    if(!e2){ tip('这一集还没有选集信息'); return }
+    nat('castPlayAt',CAST.i,v.src,v.id,(S.p.line||0),i,castMode(),(v.name||'')+' '+(e2.name||''));
+    tip('电视换到 '+(e2.name||('第'+(i+1)+'集')),1800);
+    return;
+  }
+  if(i<0) i=0; if(i>=S.eps.length) i=S.eps.length-1;
+  S.p.vod=v; S.p.eps=S.eps; S.p.i=i; S.p.err=0; S.p.offlineId=null;
+  if(typeof S.p.line!=='number') S.p.line=0;
+  var ep=S.eps[i];
+  $('pv').classList.add('show');
+  document.body.classList.add('fs');
+  nat('lock',true); nat('fullscreen',true);
+  $('pName').textContent=v.name||'';
+  $('pEp').textContent=(ep.name||('第'+(i+1)+'集'));
+  startPlay(ep.proxy||ep.u);
+  showCtl();
+}
+/* 自动换源开关（默认开，localStorage 里写 kx_autosrc=0 可关） */
+function autoSrc(){ return ls('kx_autosrc',1)?1:0 }
+
+/**
+ * 换到下一条线路，停在当前集。
+ * 返回 true 表示已经开始换，false 表示没有可换的线路了。
+ */
+function switchLine(li, epIdx){
+  var v=S.p.vod; if(!v) return false;
+  var total=(v.lines&&v.lines.length)||1;
+  if(li<0||li>=total) return false;
+  tip('自动切换到「'+(v.lines[li].from||('线路'+(li+1)))+'」');
+  var _slo=(v.lines && v.lines[li]) || null;
+  var _spq=(_slo && _slo.lid) ? ('/api/play?lid='+encodeURIComponent(_slo.lid))
+      : ('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line='+li+'&name='+encodeURIComponent(v.name||''));
+  api(_spq,function(j){
+    if(!j||!j.eps||!j.eps.length){ tip('这条线路也取不到选集'); return }
+    S.p.line=li;
+    S.p.eps=j.eps;
+    S.p.i=Math.max(0,Math.min(epIdx,j.eps.length-1));
+    var ep=S.p.eps[S.p.i];
+    $('pEp').textContent=(ep.name||('第'+(S.p.i+1)+'集'))+' · '+(j.lineName||'');
+    S.p.err=0;
+    startPlay(ep.proxy||ep.u);
+  });
+  return true;
+}
+
+function startPlay(url, seekPos){
+  var sp=$('spin'); sp.style.display='block';
+  if(hls){ try{hls.destroy()}catch(e){} hls=null }
+  vid.pause(); vid.removeAttribute('src'); vid.load();
+  // 断点：同一集有记录就 seek
+  var h=histOf(S.p.vod);
+  var seek=0;
+  if(h && h.ep===S.p.i && h.t>15) seek=h.t;
+  if(typeof seekPos==='number' && seekPos>0) seek=seekPos;
+
+  if(window.Hls && Hls.isSupported()){
+    hls=new Hls({ maxBufferLength:60, maxMaxBufferLength:180, enableWorker:true,
+      lowLatencyMode:false, backBufferLength:30,
+      fragLoadingTimeOut:30000, fragLoadingMaxRetry:5, fragLoadingRetryDelay:800,
+      manifestLoadingTimeOut:15000, manifestLoadingMaxRetry:3 });
+    hls.loadSource(url);
+    hls.attachMedia(vid);
+    hls.on(Hls.Events.MANIFEST_PARSED,function(){ sp.style.display='none'; tryPlay(seek) });
+    hls.on(Hls.Events.ERROR,function(e,d){
+      if(d&&d.fatal){
+        Log3('hls fatal '+d.type+' '+(d.details||''));
+        S.p.err=(S.p.err||0)+1;
+        // 先原样重试一次（多半是网络抖）
+        if(S.p.err===1){
+          tip('网络不稳，重试中…');
+          setTimeout(function(){ startPlay(url) },1500);
+          return;
+        }
+        // 还不行就自动换源：换下一条线路，停在当前集
+        if(autoSrc() && switchLine(S.p.line+1, S.p.i)) return;
+        sp.style.display='none';
+        tip('这条线路播不了，试试选集里换线路');
+      }
+    });
+  }else{
+    vid.src=url;
+    vid.addEventListener('loadedmetadata',function once(){
+      vid.removeEventListener('loadedmetadata',once); sp.style.display='none'; tryPlay(seek);
+    });
+    vid.load();
+  }
+}
+function tryPlay(seek){
+  if(seek>0){
+    try{ vid.currentTime=seek }catch(e){}
+    tip('已定位到上次看到的位置');
+  }
+  vid.play().catch(function(){ tip('点一下画面开始播放') });
+}
+function Log3(m){ try{ console.log(m) }catch(e){} }
+
+/* 播放/暂停 */
+$('bPlay').addEventListener('click',function(){
+  if(vid.paused){ vid.play().catch(function(){}) } else { vid.pause() }
+});
+vid.addEventListener('play',function(){ $('bPlay').textContent='❚❚' });
+vid.addEventListener('pause',function(){ $('bPlay').textContent='▶' });
+vid.addEventListener('waiting',function(){ $('spin').style.display='block' });
+vid.addEventListener('playing',function(){ $('spin').style.display='none'; S.p.err=0 });
+vid.addEventListener('canplay',function(){ $('spin').style.display='none' });
+
+/* 进度 */
+vid.addEventListener('timeupdate',function(){
+  if(S.p.seeking) return;
+  var d=vid.duration||0, c=vid.currentTime||0;
+  var pct=d>0?(c/d*100):0;
+  $('barFill').style.width=pct+'%';
+  $('barKnob').style.left=pct+'%';
+  $('tCur').textContent=fmt(c);
+  if(d>0) $('tDur').textContent=fmt(d);
+  // 断点保存（每 5 秒最多一次）
+  var now=Date.now();
+  if(!S.p.lastSave||now-S.p.lastSave>5000){ S.p.lastSave=now; saveHist(c,d) }
+});
+vid.addEventListener('loadedmetadata',function(){
+  $('tDur').textContent=fmt(vid.duration);
+});
+function saveHist(t,d){
+  var v=S.p.vod; if(!v) return;
+  var ep=S.p.eps[S.p.i]||{};
+  var rec={src:v.src,id:v.id,name:v.name,pic:v.pic,ep:S.p.i,epName:ep.name||('第'+(S.p.i+1)+'集'),
+    line:S.p.line||0, t:Math.floor(t||0),dur:Math.floor(d||0),ts:Date.now()};
+  S.hist=S.hist.filter(function(h){ return !(h.src===v.src&&h.id===v.id) });
+  S.hist.unshift(rec);
+  S.hist=S.hist.slice(0,120);
+  lss('kx_hist',S.hist);
+}
+
+/* 进度条拖动 */
+(function(){
+  var bar=$('bar'), drag=false;
+  function pos(e){
+    var r=bar.getBoundingClientRect();
+    var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+    return Math.max(0,Math.min(1,x/r.width));
+  }
+  function down(e){ drag=true; S.p.seeking=true; bar.classList.add('drag'); move(e); e.preventDefault() }
+  function move(e){
+    if(!drag) return;
+    var p=pos(e);
+    $('barFill').style.width=(p*100)+'%';
+    $('barKnob').style.left=(p*100)+'%';
+    var d=vid.duration||0;
+    $('tCur').textContent=fmt(p*d);
+    e.preventDefault();
+  }
+  function up(e){
+    if(!drag) return;
+    drag=false; S.p.seeking=false; bar.classList.remove('drag');
+    var p=pos(e.changedTouches?{touches:[e.changedTouches[0]]}:(e.touches?e:{touches:[{clientX:e.clientX}]}));
+    var d=vid.duration||0;
+    if(d>0){ try{ vid.currentTime=p*d }catch(err){} }
+  }
+  bar.addEventListener('touchstart',down,{passive:false});
+  bar.addEventListener('touchmove',move,{passive:false});
+  bar.addEventListener('touchend',up);
+  bar.addEventListener('mousedown',down);
+  window.addEventListener('mousemove',move);
+  window.addEventListener('mouseup',up);
+})();
+
+/* 倍速 */
+$('bRate').addEventListener('click',function(){
+  S.p.ri=(S.p.ri+1)%S.p.rates.length;
+  var r=S.p.rates[S.p.ri];
+  vid.playbackRate=r;
+  $('bRate').querySelector('.lbl').textContent=r.toFixed(r%1?2:1)+'×';
+  tip(r+' 倍速');
+});
+
+/* 上一集 / 下一集 */
+$('bPrev').addEventListener('click',function(){ if(S.p.i>0) playAt(S.p.i-1); else tip('已经是第一集') });
+$('bNext').addEventListener('click',function(){ if(S.p.i<S.p.eps.length-1) playAt(S.p.i+1); else tip('已经是最后一集') });
+vid.addEventListener('ended',function(){
+  if(S.p.i<S.p.eps.length-1){ tip('自动播放下一集'); playAt(S.p.i+1) }
+  else tip('看完了');
+});
+
+/* 控制条自动隐藏 */
+function showCtl(){
+  $('pTop').classList.remove('away'); $('pCtl').classList.remove('away');
+  clearTimeout(S.p.hideT);
+  S.p.hideT=setTimeout(function(){
+    if(!vid.paused){ $('pTop').classList.add('away'); $('pCtl').classList.add('away') }
+  },3600);
+}
+/* 播放手势（像爱奇艺那样）：
+   · 左右滑 = 快退/快进，滑得越远跳得越多（一屏宽 = 全片时长的 10%，60~600 秒封顶）
+   · 双击画面 = 暂停 / 继续
+   · 单击 = 显示/收起控制条（双击的判定会把它延迟 300ms，不然双击前会先闪一下控制条） */
+(function(){
+  var el=$('pTaps');
+  if(!el) return;
+  var sx=0, sy=0, horiz=false, delta=0, lastTap=0, tapTimer=0;
+  function screenW(){ return Math.max(320, window.innerWidth||360) }
+  function secPerScreen(){ var d=vid.duration||0; return d>0 ? Math.min(600, Math.max(60, d*0.1)) : 120 }
+  el.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1) return;
+    var t=e.touches[0]; sx=t.clientX; sy=t.clientY; horiz=false; delta=0;
+  },{passive:true});
+  el.addEventListener('touchmove',function(e){
+    if(e.touches.length!==1) return;
+    var t=e.touches[0], dx=t.clientX-sx, dy=t.clientY-sy;
+    if(!horiz){
+      if(Math.abs(dx)>16 && Math.abs(dx)>Math.abs(dy)*1.4) horiz=true;
+      else if(Math.abs(dy)>16) return;
+    }
+    if(horiz){
+      e.preventDefault();
+      delta = dx / screenW() * secPerScreen();
+      var d=vid.duration||0;
+      if(d>0){
+        var tt=Math.max(0, Math.min(d, vid.currentTime+delta));
+        tip((delta>=0?'⏩ 快进 ':'⏪ 快退 ')+Math.abs(Math.round(delta))+' 秒 · '+fmt(tt), 1800);
+      }
+    }
+  },{passive:false});
+  el.addEventListener('touchend',function(e){
+    if(horiz){
+      var d=vid.duration||0;
+      if(d>0 && Math.abs(delta)>=1){
+        try{ vid.currentTime=Math.max(0, Math.min(d, vid.currentTime+delta)) }catch(err){}
+      }
+      tip((delta>=0?'⏩ 快进 ':'⏪ 快退 ')+Math.abs(Math.round(delta))+' 秒', 1000);
+      horiz=false; delta=0; return;
+    }
+    var now=Date.now();
+    if(now-lastTap<330){
+      clearTimeout(tapTimer); lastTap=0;
+      if(vid.paused) vid.play().catch(function(){}); else vid.pause();
+      showCtl();
+      tip(vid.paused?'已暂停':'继续播放',900);
+    } else {
+      lastTap=now;
+      tapTimer=setTimeout(function(){
+        var away=$('pCtl').classList.contains('away');
+        if(away) showCtl(); else { $('pTop').classList.add('away'); $('pCtl').classList.add('away') }
+      },300);
+    }
+  });
+})();
+$('pCtl').addEventListener('touchstart',function(){ showCtl() },{passive:true});
+
+/* 选集抽屉 */
+$('bEps').addEventListener('click',function(){ openEpDrawer() });
+function openEpDrawer(){
+  DLMODE=0;
+  var h='';
+  for(var i=0;i<S.p.eps.length;i++){
+    h+='<div class="ep'+(i===S.p.i?' cur':'')+'" data-e="'+i+'">'+esc(S.p.eps[i].name)+'</div>';
+  }
+  $('epGrid2').innerHTML=h;
+  $('epTitle').textContent=(S.p.vod?S.p.vod.name:'')+' · 共'+S.p.eps.length+'集';
+  $('epDrawer').classList.add('on'); $('epMask').classList.add('on');
+  renderEpLines();
+  var v=S.p.vod;
+  if(DLMODE===0 && v) startLineStream(v, false, function(j, done){
+    if($('epDrawer').classList.contains('on') && DLMODE===0) renderEpLines();
+  });
+}
+function closeEpDrawer(){ $('epDrawer').classList.remove('on'); $('epMask').classList.remove('on') }
+$('epClose').addEventListener('click',closeEpDrawer);
+$('epMask').addEventListener('click',closeEpDrawer);
+
+
+/* 退出播放 */
+$('pBack').addEventListener('click',exitPlay);
+function exitPlay(){
+  // 投屏中退出播放页不打断投屏：电视继续放，页面上留一个悬浮胶囊可以叫回来
+  saveHist(vid.currentTime,vid.duration);
+  try{ vid.pause() }catch(e){}
+  if(hls){ try{hls.destroy()}catch(e){} hls=null }
+  try{ vid.removeAttribute('src'); vid.load() }catch(e){}
+  $('pv').classList.remove('show');
+  document.body.classList.remove('fs');
+  nat('lock',false); nat('fullscreen',false);
+  closeEpDrawer();
+  $('dPlay').textContent='▶ 继续播放';
+}
+
+/* ============================================================
+   离线下载
+   ============================================================ */
+var DLMODE=0;   // 0=正常选集 1=选集下载
+$('dDl').addEventListener('click',function(){
+  if(!S.eps||!S.eps.length){ tip('选集还没加载完'); return }
+  DLMODE=1;
+  if($('epLineBox')) $('epLineBox').style.display='none';
+  var h='';
+  for(var i=0;i<S.eps.length;i++){
+    h+='<div class="ep dl" data-e="'+i+'">'+esc(S.eps[i].name)+'</div>';
+  }
+  $('epGrid2').innerHTML=h;
+  $('epTitle').textContent='选择要下载的集（'+(S.d?S.d.name:'')+'）';
+  $('epDrawer').classList.add('on'); $('epMask').classList.add('on');
+});
+function renderEpLines(){
+  var box=$('epLineBox'); if(!box) return;
+  var v=S.p.vod;
+  if(DLMODE!==0 || !v){ box.style.display='none'; return; }
+  box.style.display='block';
+  var arr=(v.lines && Array.isArray(v.lines)) ? v.lines : [];
+  var ls=v.__ls, loading=ls && !ls.done;
+  $('epLineCnt').textContent = arr.length ? ('· '+arr.length+' 条'+(loading?'（还在搜更多…）':'')+' · 换线自动保持当前进度') : '正在搜全网线路…';
+  var h='';
+  for(var i=0;i<arr.length;i++){
+    var l=arr[i]||{};
+    h+='<div class="lchip'+(i===(S.p.line||0)?' on':'')+'" data-pli="'+i+'">'+esc(l.from||('线路'+(i+1)))+(l.n?(' ·'+l.n+'集'):'')+'</div>';
+  }
+  if(!arr.length) h='<div class="lchip">搜索全网线路中…</div>';
+  $('epLines').innerHTML=h;
+}
+
+function manualSwitchLine(li){
+  var v=S.p.vod; if(!v || !v.lines || !v.lines[li]) return;
+  var pos=0; try{ pos=vid.currentTime||0; }catch(e){}
+  var epIdx=S.p.i||0;
+  var lo=v.lines[li];
+  var pq=(lo.lid) ? ('/api/play?lid='+encodeURIComponent(lo.lid))
+      : ('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line='+li+'&name='+encodeURIComponent(v.name||''));
+  tip('正在切换到「'+(lo.from||('线路'+(li+1)))+'」…',1500);
+  api(pq,function(j){
+    if(!j||!j.eps||!j.eps.length){ tip('这条线路暂时取不到选集'); return; }
+    if(S.p.vod!==v || !$('pv').classList.contains('show')) return;
+    S.p.line=li; S.p.vod=v;
+    S.p.eps=j.eps;
+    S.p.i=Math.max(0,Math.min(epIdx,j.eps.length-1));
+    var ep=S.p.eps[S.p.i];
+    $('pEp').textContent=(ep.name||('第'+(S.p.i+1)+'集'))+' · '+(j.lineName||'');
+    S.p.err=0;
+    if($('epDrawer').classList.contains('on')){
+      var h='';
+      for(var i=0;i<j.eps.length;i++) h+='<div class="ep'+(i===S.p.i?' cur':'')+'" data-e="'+i+'">'+esc(j.eps[i].name)+'</div>';
+      $('epGrid2').innerHTML=h;
+      $('epTitle').textContent=(v.name||'')+' · 共'+j.eps.length+'集';
+      renderEpLines();
+    }
+    startPlay(ep.proxy||ep.u, pos);
+    tip('已换线，从 '+(Math.floor(pos/60))+'分'+(Math.floor(pos%60))+'秒 继续播放',1800);
+  });
+}
+
+$('epLines').addEventListener('click',function(e){
+  var t=e.target.closest('.lchip'); if(!t) return;
+  var li=+t.getAttribute('data-pli'); if(isNaN(li)) return;
+  manualSwitchLine(li);
+});
+$('epGrid2').addEventListener('click',function(e){
+  var t=e.target.closest('.ep'); if(!t) return;
+  var i=+t.getAttribute('data-e');
+  closeEpDrawer();
+  if(DLMODE===1){ DLMODE=0; startDownload(i); return }
+  playAt(i);
+});
+function startDownload(i){
+  var v=S.d; if(!v){ tip('片源信息丢失'); return }
+  tip('已加入下载队列…');
+  api('/api/dl/add?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)
+      +'&line='+(S.line||0)+'&ep='+i,function(j){
+    if(!j||j.err){ tip(j&&j.err?j.err:'加入失败'); return }
+    tip('开始下载：'+(j.name||''));
+  });
+}
+var dlTimer=0;
+/* 下载页：整页只画一次，之后 1.5 秒一轮的轮询只改「数字和进度条」，绝不重写 innerHTML。
+   2026-12-26 用户报的两个毛病就出在这：
+     · 「封面读不出来」——每 1.5 秒 innerHTML 重铺一遍，<img loading=lazy> 被反复重建，
+       图还没加载完就被换掉，永远显示不出来；
+     · 「一直刷新」——同理，滚动位置、按钮点击全被打断。
+   现在行节点固定不动，只 patch 里面那三处文本/宽度。 */
+var DL={sig:'', rows:{}, timer:0};
+
+function dlInfo(t){
+  var mb=t.bytes?((t.bytes/1048576).toFixed(1)+'MB'):'';
+  return (t.epName||'') + (mb?(' · '+mb):'');
+}
+function dlStateText(t){
+  return t.state===2?'已完成':(t.state===1?'下载中…':(t.state===3?'失败':'排队中'));
+}
+function dlStateColor(t){
+  /* 2026-12-26：完成用绿、失败才用红 —— 以前三种状态共用同一个强调色，
+     改主题色后「下载完成」的进度条也变成红杠，看着像报错。 */
+  return t.state===2?'#5ecf7b':(t.state===3?'#ff5a52':'#e6e4e2');
+}
+/* 「下载中 12%」后面跟的东西：速度 · 连接数 · 预计剩余时间（2026-12-26 用户要求） */
+function dlSpeedText(t){
+  if(t.state!==1) return '';
+  var s='';
+  if(t.spd>0) s+=' · '+t.spd.toFixed(2)+'MB/s';
+  if(t.conn>0) s+=' · '+t.conn+'连接';
+  if(t.spd>0 && t.done>0 && t.total>0){
+    var estTotal=t.bytes/t.done*t.total;
+    var left=Math.max(0, estTotal-t.bytes);
+    var sec=left/(t.spd*1048576);
+    s+=' · 剩 '+(sec>3600?((sec/3600).toFixed(1)+'小时')
+              :(sec>60?(Math.round(sec/60)+'分'):(Math.round(sec)+'秒')));
+  }
+  return s;
+}
+function dlBtnsHtml(t){
+  var b='';
+  if(t.local) b+='<div class="pbtn" style="height:32px" data-act="play" data-id="'+esc(t.id)+'">▶</div>'
+               +'<div class="pbtn" style="height:32px" data-act="exp" data-id="'+esc(t.id)+'">导出</div>';
+  b+='<div class="pbtn" style="height:32px" data-act="del" data-id="'+esc(t.id)+'">✕</div>';
+  return b;
+}
+
+function dlRowHtml(t){
+  var pct=t.pct||0, col=dlStateColor(t);
+  return '<div class="hrow" style="flex-direction:column;align-items:stretch;gap:8px" data-dl="'+esc(t.id)+'">'
+    +'<div style="display:flex;gap:10px;align-items:center">'
+    +(t.pic?'<img src="'+esc(picp(t.pic))+'" style="width:46px;height:66px" decoding="async">':'<div style="width:46px;height:66px;border-radius:7px;background:#212a37;flex-shrink:0"></div>')
+    +'<div style="flex:1;min-width:0">'
+    +'<b style="display:block;font-size:13.5px;color:#f6f3ee">'+esc(t.vodName)+'</b>'
+    +'<small class="dli" style="font-size:11px;color:#8d93a2">'+esc(dlInfo(t))+'</small>'
+    +'<div class="dls" style="font-size:11px;color:'+col+';margin-top:3px">'+dlStateText(t)+' '+pct+'%'+dlSpeedText(t)+'</div>'
+    +'</div>'
+    +'<div style="display:flex;gap:6px" class="dlb">'+dlBtnsHtml(t)+'</div>'
+    +'</div>'
+    +'<div class="pg" style="height:3px;border-radius:2px;background:#2c3646;overflow:hidden">'
+    +'<i class="dlp" style="display:block;height:100%;width:'+pct+'%;background:'+col+';border-radius:2px"></i></div>'
+    +'</div>';
+}
+
+function dlBuild(list){
+  DL.rows={};
+  if(!list.length){
+    $('pgbox').innerHTML='<div class="empty"><div class="big">⬇</div>还没有下载任务<br>在详情页点 ⬇ 选一集下载</div>'+devPanel();
+    return;
+  }
+  var i;
+  for(i=0;i<list.length;i++) DL.rows[list[i].id]={local:!!list[i].local, st:list[i].state};
+  var dn=(function(){ try{ return KX&&KX.exportDirName?KX.exportDirName():'' }catch(e){ return '' } })();
+  var h='<div style="display:flex;gap:8px;padding:0 12px 12px;align-items:center">'
+    +'<div style="flex:1;font-size:11.5px;color:#8d93a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+    +(dn?('导出目录：'+esc(dn)):'未选导出目录')
+    +'</div>'
+    +'<div class="pbtn" style="height:30px" id="btnPickDir">选择目录</div></div>';
+  h+='<div class="hlist" style="padding:0 12px">';
+  for(i=0;i<list.length;i++) h+=dlRowHtml(list[i]);
+  h+='</div>';
+  $('pgbox').innerHTML=h+devPanel();
+}
+
+/* 只改数字：进度文本 / 大小 / 进度条宽度，必要时才换按钮那一块 */
+function dlPatch(list){
+  for(var i=0;i<list.length;i++){
+    var t=list[i];
+    var row=$('pgbox').querySelector('[data-dl="'+t.id+'"]'); if(!row) continue;
+    var prev=DL.rows[t.id]||{};
+    var pct=t.pct||0, col=dlStateColor(t);
+    var e=row.querySelector('.dls'); if(e){ e.textContent=dlStateText(t)+' '+pct+'%'+dlSpeedText(t); e.style.color=col }
+    e=row.querySelector('.dli'); if(e) e.textContent=dlInfo(t);
+    e=row.querySelector('.dlp'); if(e){ e.style.width=pct+'%'; e.style.background=col }
+    if(prev.local!==!!t.local || prev.st!==t.state){
+      var b=row.querySelector('.dlb'); if(b) b.innerHTML=dlBtnsHtml(t);
+      DL.rows[t.id]={local:!!t.local, st:t.state};
+    }
+  }
+}
+
+function dlFetch(first){
+  clearTimeout(DL.timer);
+  api('/api/dl/list',function(j){
+    if(S.mode!=='dl') return;
+    var list=(j&&j.list)||[];
+    var sig=list.map(function(t){return t.id}).join(',');
+    if(first || sig!==DL.sig){ DL.sig=sig; dlBuild(list); }
+    else dlPatch(list);
+    if(list.some(function(x){return x.state===1||x.state===0})){
+      DL.timer=setTimeout(function(){ if(S.mode==='dl') dlFetch(false) },1500);
+    }
+  });
+}
+
+function showDl(){
+  S.mode='dl'; S.done=true;
+  $('hTitle').textContent='离线下载';
+  showPage();
+  DL.sig=''; DL.rows={};
+  $('pgbox').innerHTML='<div class="loadmore">读取任务…</div>';
+  devLoad();
+  dlFetch(true);
+}
+$('scroller').addEventListener('click',function(e){
+  if(e.target.id==='btnPickDir'){ nat('chooseDir'); return }
+  if(e.target.id==='btnA11y'){ nat('askA11y'); return }
+  if(e.target.id==='btnDevCopy'){ devCopy(); return }
+  var b=e.target.closest('[data-act]'); if(!b) return;
+  var act=b.getAttribute('data-act'), id=b.getAttribute('data-id');
+  if(act==='exp'){ nat('exportTask', id); tip('正在导出…'); }
+  else if(act==='del'){
+    api('/api/dl/del?id='+encodeURIComponent(id),function(){ showDl() });
+  }else if(act==='play'){
+    playLocal(id);
+  }
+});
+/* ============================================================
+   调试与诊断（给接手维护的人）
+   ------------------------------------------------------------
+   这个 App 的界面是 WebView，常规的界面检查工具看不到里面任何一个按钮，
+   所以这里把「设备环境 + 无障碍开关」摊开放在下载页底部：
+     · 出问题时先把设备信息复制走，接手的人才知道是哪个 ROM、什么分辨率；
+     · 打开无障碍服务后，就能用 /api/a11y/dump 导出界面结构、真点击做回归。
+   普通用户完全用不到，也不影响任何功能。
+   ============================================================ */
+/* ============================================================
+   DOM 导出（调试用）
+   ------------------------------------------------------------
+   window.__domDump() 返回当前页面的元素结构 JSON。给 /api/dom 用：
+   接手维护的人想定位"哪个按钮在哪个坐标"，无障碍树在 WebView 上是空的，
+   只有页面自己知道。普通使用完全不调用它。
+   ============================================================ */
+window.__domDump=function(opt){
+  opt=opt||{};
+  var maxN=opt.max||600, maxD=opt.depth||14;
+  var n=0, skip={SCRIPT:1,STYLE:1,META:1,LINK:1,HEAD:1,TITLE:1,BR:1};
+  var dpr=window.devicePixelRatio||1;
+
+  function vis(el,cs){
+    try{
+      if(cs.display==='none'||cs.visibility==='hidden'||parseFloat(cs.opacity)===0) return false;
+      var r=el.getBoundingClientRect();
+      return r.width>0 && r.height>0;
+    }catch(e){ return false }
+  }
+  function ownText(el){
+    var t='';
+    for(var i=0;i<el.childNodes.length;i++){
+      var c=el.childNodes[i];
+      if(c.nodeType===3) t+=c.nodeValue;
+    }
+    return t.replace(/\s+/g,' ').trim().slice(0,90);
+  }
+  function walk(el,depth){
+    if(n>=maxN||depth>maxD) return null;
+    var tag=(el.tagName||'').toUpperCase();
+    if(skip[tag]) return null;
+    var cs;
+    try{ cs=getComputedStyle(el) }catch(e){ return null }
+    if(!vis(el,cs)) return null;
+    n++;
+    var r=el.getBoundingClientRect();
+    var o={
+      t:tag,
+      b:[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]
+    };
+    if(el.id) o.i=el.id;
+    var cl=(el.className&&typeof el.className==='string')?el.className.trim().split(/\s+/).slice(0,2).join('.'):'';
+    if(cl) o.c=cl;
+    var tx=ownText(el);
+    if(tx) o.x=tx;
+    /* 可点判定。故意宽一点：很多按钮是事件委托（没有 onclick 属性），
+       靠 cursor:pointer 才能认出来。调试时多标几个没坏处，漏标才麻烦。 */
+    var clickable=el.hasAttribute('onclick')||el.tagName==='BUTTON'||el.tagName==='A'
+                  ||(el.getAttribute&&(el.getAttribute('role')==='button'))
+                  ||el.hasAttribute('data-act')||el.hasAttribute('data-i')
+                  ||el.hasAttribute('data-tab')||el.hasAttribute('data-coll')
+                  ||el.hasAttribute('data-idx')||el.hasAttribute('data-epid')
+                  ||cs.cursor==='pointer';
+    if(clickable) o.k=1;
+    if(el.disabled) o.d=1;
+    if(tag==='IMG') o.src=(el.getAttribute('src')||'').slice(0,120);
+    if(tag==='INPUT') o.v=(el.value||'').slice(0,40);
+    var kids=[];
+    for(var j=0;j<el.children.length;j++){
+      var k=walk(el.children[j],depth+1);
+      if(k) kids.push(k);
+    }
+    if(kids.length) o.kids=kids;
+    return o;
+  }
+  var root=walk(document.body,0);
+  return JSON.stringify({
+    ok:!!root, n:n, dpr:dpr,
+    vw:window.innerWidth, vh:window.innerHeight,
+    pxW:Math.round(window.innerWidth*dpr), pxH:Math.round(window.innerHeight*dpr),
+    url:location.pathname+location.hash,
+    tree:root
+  });
+};
+
+var DEV={info:null};
+
+function devPanel(){
+  return '<div id="devBox">'+devInner()+'</div>';
+}
+
+function devInner(){
+  var h='<div style="margin:18px 12px 8px;border-top:1px solid #2c3646;padding-top:14px">';
+  h+='<div style="font-size:11.5px;color:#8d93a2;letter-spacing:.5px;margin-bottom:9px">调试与诊断</div>';
+  var i=DEV.info;
+  if(i && !i.__loading){
+    h+='<div style="font-size:11.5px;color:#e6e4e2;line-height:1.75">'
+      +esc((i.brand||'')+' '+(i.model||''))+' · '+esc(i.rom||'')+' '+esc(i.romVer||'')+'<br>'
+      +'Android '+esc(i.android||'')+' (SDK '+esc(String(i.sdk||''))+') · '
+      +esc(String(i.pxW||''))+'×'+esc(String(i.pxH||''))+' px · '
+      +esc(String(i.density||''))+'x · '+esc(String(i.dpi||''))+'dpi<br>'
+      +'逻辑 '+esc(String(i.dpW||''))+'×'+esc(String(i.dpH||''))+' dp'
+      +(i.vulkan?' · Vulkan ✓':'')
+      +'</div>';
+  }else{
+    h+='<div style="font-size:11.5px;color:#8d93a2">读取设备信息…</div>';
+  }
+  var on=false;
+  try{ on=nat('a11yOn') }catch(e){}
+  h+='<div style="display:flex;align-items:center;gap:8px;margin-top:11px">'
+    +'<div style="flex:1;font-size:11.5px;color:'+(on?'#ff5a52':'#8d93a2')+'">'
+    +'无障碍调试服务：'+(on?'已开启':'未开启')
+    +'<br><span style="color:#8d93a2">开启后可用 /api/a11y/dump 导出界面结构</span></div>'
+    +(on?'':'<div class="pbtn" style="height:30px" id="btnA11y">去开启</div>')
+    +'</div>';
+  h+='<div style="display:flex;gap:8px;margin-top:10px">'
+    +'<div class="pbtn" style="height:30px" id="btnDevCopy">复制调试信息</div>'
+    +'<div style="flex:1;font-size:11px;color:#8d93a2;display:flex;align-items:center">v'
+    +esc((function(){try{return nat('version')}catch(e){return ''}})())+'</div>'
+    +'</div>';
+  h+='</div>';
+  return h;
+}
+
+/* 只回填自己那一块，绝不重调 showDl —— 那会把滚动位置和进度条打乱，
+   而且 showDl 里又会调 devLoad，直接死循环。 */
+function devLoad(){
+  if(DEV.info) return;
+  DEV.info={__loading:1};
+  setTimeout(function(){
+    var got=null;
+    try{ got=JSON.parse(nat('deviceInfo')) }catch(e){ got={err:String(e)} }
+    DEV.info=got||{err:'null'};
+    var box=$('devBox');
+    if(box) box.innerHTML=devInner();
+  },0);
+}
+
+function devCopy(){
+  var parts=[], i=DEV.info||{};
+  for(var k in i){ if(i.hasOwnProperty(k) && k!=='__loading') parts.push(k+'='+i[k]) }
+  var txt=parts.join('  ')+'  ver='+(function(){try{return nat('version')}catch(e){return ''}})();
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt); tip('调试信息已复制');
+    }else{ tip(txt); }
+  }catch(e){ tip(txt) }
+}
+
+function playLocal(id){
+  api('/api/dl/list',function(j){
+    var list=(j&&j.list)||[]; var t=null;
+    for(var i=0;i<list.length;i++) if(list[i].id===id) t=list[i];
+    if(!t){ tip('任务不存在'); return }
+    S.p.vod={name:t.vodName,src:t.src,id:t.vodId,lines:[]};
+    S.p.eps=[{name:t.epName,proxy:'/local?t='+encodeURIComponent(id)}];
+    S.p.i=0; S.p.line=0; S.p.err=0; S.p.offlineId=id;
+    $('pv').classList.add('show');
+    document.body.classList.add('fs');
+    nat('lock',true); nat('fullscreen',true);
+    $('pName').textContent=t.vodName||'';
+    $('pEp').textContent=(t.epName||'')+' · 离线';
+    startPlay('/local?t='+encodeURIComponent(id));
+    showCtl();
+  });
+}
+
+
+
+/* ============================================================
+   排行榜 / 不知道看什么
+   ------------------------------------------------------------
+   这两个页面是独立的 .page 层（和详情页同一套 show/in 机制），
+   不再往 #scroller 里塞内容 —— 那样会把 #grid 一起替换掉，
+   回到影片库时 loadList 找不到 #grid 直接崩（踩过一次）。
+   ============================================================ */
+var RK={coll:'movie_top250', colls:null, list:[]};
+var RD={type:'any', min:'4.0', block:true, busy:false, last:null,
+        avoid:ls('kx_rndavoid',true), seen:ls('kx_rndseen',[])};
+var MIN_RE=/^[0-9](\.[0-9])?$/;   /* 一位整数 + 可选一位小数：4 / 4.0 / 4.9 合法，10、1.25、-1 非法 */
+
+function pgOpen(id){
+  var e=$(id); if(!e) return;
+  e.classList.remove('in');
+  e.classList.add('show');
+  void e.offsetWidth;          /* 强制回流，让入场动画每次都重放 */
+  e.classList.add('in');
+}
+function pgClose(id){ var e=$(id); if(e){ e.classList.remove('show','in'); } }
+function pgCloseAll(){ pgClose('pageShort'); pgClose('pageRank'); pgClose('pageRnd'); pgClose('pageSet'); pgClose('pageActor'); }
+
+/* ---------------- 设置 / 片源管理 ---------------- */
+/* 为什么要有这个页面：内置的采集站是会死的（这类站以月计寿命）。全挂的那天，
+   用户把新接口粘进来就能接着用，不用等我出新版本。 */
+function showSet(){
+  S.mode='set';
+  pgOpen('pageSet');
+  var b=$('setBody');
+  if(b) b.innerHTML='<div class="rkEmpty">正在读片源…</div>';
+  api('/api/sources',function(j){
+    if(!$('setBody')) return;
+    if(!j){ $('setBody').innerHTML='<div class="rkEmpty">读不到片源列表</div>'; return }
+    renderSet((j.sources||[]));
+  });
+}
+
+function renderSet(list){
+  var mine=0,i;
+  for(i=0;i<list.length;i++) if(list[i].custom) mine++;
+  var h='<div class="setCard">';
+  h+='<div class="rndLbl" style="margin-bottom:8px">片源 · 共 '+list.length+' 个（自己加的 '+mine+' 个）</div>';
+  for(i=0;i<list.length;i++){
+    var s=list[i];
+    h+='<div class="setRow">'
+      +'<div class="dot '+(s.alive?'ok':'bad')+'"></div>'
+      +'<div style="flex:1;min-width:0"><b>'+esc(s.name)+'</b><small>'+esc(s.base)+'</small></div>'
+      +'<div class="pbtn" style="height:30px;margin-right:6px;font-size:11.5px" data-srcchk="'
+        +esc(s.key)+'">测</div>'
+      +(s.custom
+          ?'<div class="pbtn" style="height:30px" data-srcdel="'+esc(s.key)+'">✕</div>'
+          :'<span class="tag">内置</span>')
+      +'</div>';
+  }
+  h+='</div>';
+
+  h+='<div class="setCard">';
+  h+='<div class="rndLbl" style="margin-bottom:2px">添加自己的片源</div>';
+  h+='<input id="srcName" class="setInp" placeholder="名称（可留空，会自动用域名）" maxlength="24">';
+  h+='<input id="srcBase" class="setInp" placeholder="https://xxx.com" autocapitalize="off" autocorrect="off" spellcheck="false">';
+  h+='<div class="pbtn" id="srcAdd" style="height:42px;margin-top:10px;justify-content:center;'
+    +'background:rgba(255,90,82,.16);border-color:rgba(255,90,82,.4);color:#ff5a52">＋ 添加</div>';
+  h+='<div id="srcChk"></div>';
+  h+='<div style="font-size:11.5px;color:#6f7a8c;margin-top:10px;line-height:1.7">'
+    +'· 要「苹果CMS」标准接口的站点，跟内置那几个是同一套<br>'
+    +'· 只填域名也行，会自动补 <b style="color:#8d93a2">/api.php/provide/vod</b><br>'
+    +'· 内置源删不掉，自己加的随时能删，删了不影响别的源'
+    +'</div>';
+  h+='</div>';
+  $('setBody').innerHTML=h;
+  loadOpt();
+}
+
+/* 可选源那一块：放在设置页最底下，默认不内置、不参与搜索，
+   点一下加进来（变成一个普通自定义源，还能自己在上面删），再点一下拿走。 */
+function loadOpt(){
+  api('/api/opt',function(j){
+    var box=$('setBody'); if(!box) return;
+    var old=$('optCard'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+    var os=(j&&j.opts)||[]; if(!os.length) return;
+    var h='<div class="setCard" id="optCard">';
+    h+='<div class="rndLbl" style="margin-bottom:4px">可选源（点一下加进来）</div>';
+    h+='<div style="font-size:11px;color:#6f7a8c;line-height:1.6;margin-bottom:4px">'
+      +'不内置 · 不加就不参与搜索 · 加进来的就是一个普通片源，在上面能删'
+      +'</div>';
+    h+='<div style="display:flex;gap:8px;margin:8px 0 4px">'
+      +'<div class="optAll" data-optall="1">一键全部加入</div>'
+      +'<div class="optAll" data-optall="0">一键全部移出</div>'
+      +'</div>';
+    for(var i=0;i<os.length;i++){
+      var o=os[i];
+      h+='<div class="setRow" data-opt="'+esc(o.key)+'">'
+        +'<div style="flex:1;min-width:0"><b>'+esc(o.name)+'</b><small>'+esc(o.base)+'</small></div>'
+        +'<div class="optSw'+(o.on?' on':'')+'">'+(o.on?'已加入':'加入')+'</div>'
+        +'</div>';
+    }
+    h+='</div>';
+    box.insertAdjacentHTML('beforeend',h);
+  });
+}
+
+function optAll(on){
+  toast2(on?'正在全部加入…':'正在全部移出…',1600);
+  api('/api/opt/all?on='+(on?1:0),function(j){
+    if(!j||!j.ok){ toast2('操作失败'); return }
+    toast2((on?'已加入 ':'已移出 ')+(j.n||0)+' 个源',1800);
+    showSet();
+  });
+}
+
+function toggleOpt(k){
+  toast2('正在切换…',1200);
+  api('/api/opt/toggle?k='+encodeURIComponent(k),function(j){
+    if(!j){ toast2('本地服务没响应'); return }
+    if(!j.ok){ toast2(j.err||'切换失败',2200); showSet(); return }
+    toast2(j.on?'已加入':'已移出',1400);
+    showSet();
+  });
+}
+
+/* 自检结果面板。用户最容易被坑的地方是「接口通了但分类参数不生效」——
+   表现是列表照常返回，点任何分类都是同一批「最新更新」。所以这里把
+   「分类能不能切换」「能不能取到播放地址」直接写出来，不让人靠猜。 */
+function renderChk(title,c){
+  var box=$('srcChk'); if(!box) return;
+  if(!c){ box.innerHTML=''; return }
+  var n=c.list==null?-1:c.list;
+  var ok=n>=1;
+  var rows=[];
+  rows.push(['列表', ok?(n+' 条/页'):'取不到']);
+  if(c.classes!=null) rows.push(['分类', c.classes+' 个']);
+  if(c.tWorks!=null) rows.push(['分类切换', c.tWorks?'正常':'✗ 参数不生效']);
+  if(c.playable!=null) rows.push(['播放地址', c.playable?'能取到':'✗ 取不到']);
+  var h='<div style="margin-top:12px;padding:10px 12px;border-radius:10px;'
+    +'background:rgba(255,90,82,.09);border:1px solid rgba(255,90,82,.28)">'
+    +'<div style="font-size:12.5px;color:#e6e4e2;margin-bottom:6px">'
+    +esc(title||'自检结果')+'</div>';
+  for(var i=0;i<rows.length;i++){
+    var bad=String(rows[i][1]).indexOf('✗')===0 || String(rows[i][1]).indexOf('取不到')>=0;
+    h+='<div style="display:flex;font-size:11.5px;line-height:1.85">'
+      +'<span style="width:64px;color:#6f7a8c">'+rows[i][0]+'</span>'
+      +'<span style="color:'+(bad?'#FF9C7A':'#8d93a2')+'">'+esc(String(rows[i][1]))+'</span></div>';
+  }
+  if(c.note) h+='<div style="font-size:11.5px;color:#8d93a2;margin-top:7px;line-height:1.65">'
+    +esc(c.note)+'</div>';
+  h+='</div>';
+  box.innerHTML=h;
+}
+
+function srcAdd(){
+  var nb=$('srcName')?$('srcName').value.trim():'';
+  var bb=$('srcBase')?$('srcBase').value.trim():'';
+  if(!bb){ toast2('先把地址填上'); return }
+  var btn=$('srcAdd'); if(btn) btn.textContent='正在试拉，稍等…';
+  api('/api/src/add?name='+encodeURIComponent(nb)+'&base='+encodeURIComponent(bb),function(j){
+    if(!j){ toast2('添加失败：本地服务没响应'); showSet(); return }
+    if(!j.ok){ toast2(j.err||'添加失败',2400); showSet(); return }
+    toast2('已添加',1800);
+    showSet();
+    // showSet 是异步重绘的，等它把 #srcChk 建出来再填
+    setTimeout(function(){ renderChk('刚加的源：'+(j.name||''),j.check) },260);
+  });
+}
+
+function srcCheck(k){
+  toast2('正在测…',1200);
+  api('/api/src/check?key='+encodeURIComponent(k),function(j){
+    if(!j){ toast2('测试失败'); return }
+    renderChk(k,j.check);
+    var box=$('srcChk'); if(box) box.scrollIntoView({block:'center',behavior:'smooth'});
+  });
+}
+
+document.addEventListener('click',function(e){
+  var hk=e.target.closest&&e.target.closest('#akHit');
+  if(hk){ showActor(hk.getAttribute('data-ak')||'', S.akhit?S.akhit.j:null); return }
+  var rb=e.target.closest&&e.target.closest('#btnRnd');
+  if(rb){ pgCloseAll(); showRnd(); return }
+  if(e.target.id==='btnSet'){ showSet(); return }
+  if(e.target.id==='srcAdd'){ srcAdd(); return }
+  var op=e.target.closest('[data-opt]');
+  if(op){ toggleOpt(op.getAttribute('data-opt')); return }
+  var oa=e.target.closest('[data-optall]');
+  if(oa){ optAll(oa.getAttribute('data-optall')==='1'); return }
+  var ck=e.target.closest('[data-srcchk]');
+  if(ck){ srcCheck(ck.getAttribute('data-srcchk')); return }
+  var d=e.target.closest('[data-srcdel]');
+  if(d){
+    var k=d.getAttribute('data-srcdel');
+    api('/api/src/del?key='+encodeURIComponent(k),function(j){
+      toast2(j&&j.ok?'已删除':'删不掉（内置源不能删）',2200);
+      showSet();
+    });
+    return;
+  }
+});
+
+function toast2(msg,ms){
+  var e=$('pgToast'); if(!e) return;
+  e.textContent=msg; e.classList.add('on');
+  clearTimeout(e._t); e._t=setTimeout(function(){ e.classList.remove('on') },ms||1600);
+}
+
+function showRank(){
+  /* 必须设 S.mode：以前没设，返回键走到「S.mode 还是 home」那一步就判定成
+     「已经在家」，直接退到系统桌面 —— 这就是「在排行榜按返回直接退出应用」。 */
+  S.mode='rank';
+  pgOpen('pageRank');
+  if(!RK.colls){
+    $('rkBody').innerHTML='<div class="rkEmpty">正在取榜单…</div>';
+    api('/api/rank/colls',function(j){
+      RK.colls=(j&&j.colls)||[];
+      loadRank(RK.coll);
+    });
+    return;
+  }
+  loadRank(RK.coll);
+}
+
+function loadRank(coll){
+  RK.coll=coll;
+  var h='', cs=RK.colls||[];
+  for(var i=0;i<cs.length;i++){
+    h+='<div class="rkChip'+(cs[i].id===coll?' on':'')+'" data-coll="'+esc(cs[i].id)+'">'+esc(cs[i].name)+'</div>';
+  }
+  $('rkColls').innerHTML=h;
+  $('rkBody').innerHTML='<div class="rkEmpty">正在取榜单…</div>';
+  api('/api/rank?coll='+encodeURIComponent(coll)+'&n=30',function(j){
+    var list=(j&&j.list)||[];
+    RK.list=list;
+    if(!list.length){
+      $('rkBody').innerHTML='<div class="rkEmpty">这个榜单暂时取不到<br>（豆瓣偶尔会挡一下，等会儿再试）</div>';
+      return;
+    }
+    var h2='';
+    for(var i=0;i<list.length;i++){
+      var v=list[i];
+      var cls='rkNo'+(i===0?' top1':i===1?' top2':i===2?' top3':'');
+      var sub=[];
+      if(v.year) sub.push(v.year);
+      if(v.card){
+        var segs=String(v.card).split('/');
+        for(var k=1;k<segs.length&&sub.length<3;k++){ var t=segs[k].trim(); if(t) sub.push(t); }
+      }
+      h2+='<div class="rkRow" data-ri="'+i+'">'
+        +'<div class="'+cls+'">'+(i+1)+'</div>'
+        +(v.pic?'<img class="rkPic" src="'+esc(picp(v.pic))+'" loading="lazy" alt="'+esc(v.name||'')+'" onerror="rkImgErr(this)">'
+              :'<div class="rkPic"></div>')
+        +'<div class="rkInf"><b>'+esc(v.name)+'</b><small>'+esc(sub.join(' · '))+'</small></div>'
+        +(v.score>=0?'<div class="rkSc">'+v.score.toFixed(1)+'</div>':'')
+        +'</div>';
+    }
+    $('rkBody').innerHTML=h2;
+  });
+}
+
+/* 点榜单条目：拿片名去采集站搜，命中就进详情页 */
+function openByName(name,year){
+  toast2('正在找「'+name+'」…');
+  openByName2(name,year);   /* 排行榜和演员页共用同一套「找片」逻辑 */
+}
+
+/* ---------------- 不知道看什么 ---------------- */
+
+function showRnd(){
+  S.mode='rnd';
+  pgOpen('pageRnd');
+  var h='<div class="rndWrap"><div class="rndCard">'
+    +'<div class="rndLbl">想看什么</div>'
+    +'<div class="seg" id="rndSeg">'
+    +'<div data-ty="movie"'+(RD.type==='movie'?' class="on"':'')+'>电影</div>'
+    +'<div data-ty="tv"'+(RD.type==='tv'?' class="on"':'')+'>电视剧</div>'
+    +'<div data-ty="any"'+(RD.type==='any'?' class="on"':'')+'>都行</div>'
+    +'</div>'
+    +'<div class="rndRow">'
+    +'<span class="rndLbl" style="margin:0">不低于</span>'
+    +'<input id="rndMin" value="'+esc(RD.min)+'" inputmode="decimal" maxlength="3">'
+    +'<span class="rndLbl" style="margin:0">分</span>'
+    +'</div>'
+    +'<div class="rndHint" id="rndHint" style="margin-top:7px">格式 0~9，可带一位小数（如 4 / 4.5）</div>'
+    +'<div class="rndRow" style="margin-top:16px">'
+    +'<span class="rndLbl" style="margin:0">屏蔽低于这个分数的</span>'
+    +'<div class="sw'+(RD.block?' on':'')+'" id="rndSw"><i></i></div>'
+    +'</div>'
+    +'<div class="rndRow" style="margin-top:13px">'
+    +'<span class="rndLbl" style="margin:0">抽过的不再抽</span>'
+    +'<div class="sw'+(RD.avoid?' on':'')+'" id="rndSw2"><i></i></div>'
+    +'</div>'
+    +'<button id="rndGo">抽 一 个</button>'
+    +'<div class="rndStage" id="rndStage"></div>'
+    +'</div>'
+    +'<div id="rndSeenWrap"></div></div>';
+  $('rndBody').innerHTML=h;
+  rndSeenRender();
+  if(RD.last) drawPick(RD.last,false);
+  bindRnd();
+}
+
+function bindRnd(){
+  var seg=$('rndSeg');
+  if(seg) seg.onclick=function(e){
+    var d=e.target.closest('[data-ty]'); if(!d) return;
+    RD.type=d.getAttribute('data-ty');
+    var cs=seg.children;
+    for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i]===d);
+  };
+  var mi=$('rndMin');
+  if(mi){
+    mi.oninput=function(){
+      var ok=MIN_RE.test(mi.value);
+      mi.classList.toggle('bad',!ok);
+      var hint=$('rndHint');
+      hint.classList.toggle('bad',!ok);
+      hint.textContent=ok?'格式 0~9，可带一位小数（如 4 / 4.5）'
+                        :'只能一位数字，可带一位小数（1 / 1.0 / 1.1）';
+    };
+    mi.onblur=function(){
+      if(!MIN_RE.test(mi.value)){
+        mi.value=RD.min||'4.0';
+        mi.classList.remove('bad');
+        var hint=$('rndHint');
+        hint.classList.remove('bad');
+        hint.textContent='格式 0~9，可带一位小数（如 4 / 4.5）';
+      }
+    };
+  }
+  var sw=$('rndSw');
+  if(sw) sw.onclick=function(){ RD.block=!RD.block; sw.classList.toggle('on',RD.block); };
+  var sw2=$('rndSw2');
+  if(sw2) sw2.onclick=function(){
+    RD.avoid=!RD.avoid; sw2.classList.toggle('on',RD.avoid);
+    lss('kx_rndavoid',RD.avoid);
+    /* 关掉就把列表一起收起来，标题上也不留痕迹 */
+    rndSeenRender();
+  };
+  var go=$('rndGo');
+  if(go) go.onclick=rndPick;
+}
+
+function rndIsSeen(v){
+  var k=(v.name||'')+'|'+(v.year||'');
+  for(var i=0;i<RD.seen.length;i++){
+    if(((RD.seen[i].name||'')+'|'+(RD.seen[i].year||''))===k) return true;
+  }
+  return false;
+}
+/* 记一笔：同一个片名+年份只留一条，最多存 200 条（够回溯，也不至于把 localStorage 撑爆） */
+function rndMark(v){
+  if(rndIsSeen(v)) return;
+  RD.seen.push({name:v.name||'',year:v.year||'',score:(v.score==null?-1:v.score),pic:v.pic||''});
+  if(RD.seen.length>200) RD.seen=RD.seen.slice(RD.seen.length-200);
+  lss('kx_rndseen',RD.seen);
+  rndSeenRender();
+}
+/* 已抽列表：只在开关打开且确实抽过东西时出现 */
+function rndSeenRender(){
+  var w=$('rndSeenWrap'); if(!w) return;
+  if(!RD.avoid||!RD.seen.length){ w.innerHTML=''; return; }
+  var h='<div class="rndSeenBox"><div class="rndSeenHd"><span>已抽过 '+RD.seen.length+' 部</span>'
+    +'<span class="rndClr" id="rndClr">清空</span></div><div class="rndSeenList">';
+  for(var i=RD.seen.length-1;i>=0;i--){
+    var s=RD.seen[i];
+    h+='<div class="rndSeenRow" data-si="'+i+'">'
+      +'<b>'+esc(s.name)+'</b>'
+      +'<small>'+(s.year?esc(s.year):'')+(s.score>=0?' · '+s.score.toFixed(1)+' 分':'')+'</small>'
+      +'</div>';
+  }
+  h+='</div></div>';
+  w.innerHTML=h;
+  var clr=$('rndClr');
+  if(clr) clr.onclick=function(){
+    if(clr.getAttribute('data-ok')==='1'){ RD.seen=[]; lss('kx_rndseen',RD.seen); rndSeenRender(); return; }
+    clr.setAttribute('data-ok','1'); clr.textContent='再点一次清空';
+    setTimeout(function(){ try{ clr.removeAttribute('data-ok'); clr.textContent='清空' }catch(e){} },3000);
+  };
+  var rows=w.getElementsByClassName('rndSeenRow');
+  for(var k=0;k<rows.length;k++) rows[k].onclick=function(){
+    var i=+this.getAttribute('data-si'), s=RD.seen[i];
+    if(s&&s.name) openByName(s.name,s.year);
+  };
+}
+
+function rndPick(){
+  if(RD.busy) return;
+  var mi=$('rndMin'), st=$('rndStage');
+  if(!mi||!st) return;
+  if(!MIN_RE.test(mi.value)){
+    mi.classList.add('bad');
+    var hint=$('rndHint'); hint.classList.add('bad');
+    hint.textContent='分数格式不对：只能一位数字，可带一位小数';
+    return;
+  }
+  RD.min=mi.value;
+  var use=RD.block?mi.value:'0';
+  RD.busy=true;
+  var go=$('rndGo'); go.disabled=true;
+  st.innerHTML='<div class="rkEmpty">正在翻豆瓣…</div>';
+  var tries=0, MAX=8;
+  function stop(msg,cls){
+    st.innerHTML='<div class="rkEmpty">'+msg+'</div>';
+    RD.busy=false; go.disabled=false;
+    if(cls) bindClrAll();
+  }
+  function ask(){
+    api('/api/random?min='+encodeURIComponent(use)+'&type='+encodeURIComponent(RD.type),function(j){
+      if(!j){ stop('没连上本地服务，稍后再试'); return; }
+      var list=(j&&j.list)||[];
+      if(!list.length){
+        stop('这个条件下一篇都没翻到'+(RD.block?'<br>把分数降一点，或者关掉屏蔽试试':''));
+        return;
+      }
+      if(RD.avoid){
+        /* 一次接口只给 3 个候选，撞上抽过的就再要一批。最多 8 轮 ——
+           无限重试会把源站和豆瓣都拖死，8 轮全旧的就当抽完了。 */
+        var fresh=[];
+        for(var i=0;i<list.length;i++) if(!rndIsSeen(list[i])) fresh.push(list[i]);
+        if(!fresh.length){
+          if(++tries<MAX){ ask(); return; }
+          stop('符合条件的都被抽过了（共 '+RD.seen.length+' 部）<br>'
+              +'<span class="rndClr" id="rndClr2">清空已抽列表，重新开始</span>',true);
+          return;
+        }
+        list=fresh;
+      }
+      rollAnimate(list,function(){
+        RD.busy=false; go.disabled=false;
+        RD.last=list[0];
+        drawPick(list[0],true);
+        if(RD.avoid) rndMark(list[0]);
+      });
+    });
+  }
+  ask();
+}
+function bindClrAll(){
+  var c=$('rndClr2');
+  if(!c) return;
+  c.onclick=function(){
+    RD.seen=[]; lss('kx_rndseen',RD.seen); rndSeenRender();
+    var st=$('rndStage'); if(st) st.innerHTML='<div class="rkEmpty">已清空，可以重新抽了</div>';
+  };
+}
+
+/* 抽卡动画：2 秒，先快后慢。只用 transform/opacity，走 GPU 合成不重排 */
+function rollAnimate(list,done){
+  var st=$('rndStage');
+  st.innerHTML='<div class="rndPick rndRoll" id="rndRoll"></div>';
+  var box=$('rndRoll'), i=0, t0=Date.now(), DUR=2000;
+  function draw(){
+    var v=list[i%list.length];
+    box.innerHTML=(v.pic?'<img src="'+esc(picp(v.pic))+'">'
+                        :'<div style="width:104px;height:148px;border-radius:12px;background:#212a37"></div>')
+      +'<b>'+nm8(v.name)+'</b><small>'+(v.score>=0?v.score.toFixed(1)+' 分':'')+'</small>';
+    i++;
+  }
+  draw();
+  function step(){
+    var el=Date.now()-t0;
+    if(el>=DUR){ done(); return; }
+    draw();
+    var p=el/DUR;
+    setTimeout(step,70+190*p*p);
+  }
+  setTimeout(step,70);
+}
+
+function drawPick(v){
+  var st=$('rndStage'); if(!st||!v) return;
+  st.innerHTML='<div class="rndPick">'
+    +(v.pic?'<img src="'+esc(picp(v.pic))+'">'
+           :'<div style="width:104px;height:148px;border-radius:12px;background:#212a37;margin:0 auto"></div>')
+    +'<b>'+esc(v.name)+'</b>'
+    +'<small>'+esc(v.year||'')+(v.score>=0?' · '+v.score.toFixed(1)+' 分':'')+'</small>'
+    +'<button class="rndSee" id="rndSee">找这部片 →</button>'
+    +'</div>';
+  var b=$('rndSee');
+  if(b) b.onclick=function(){ openByName(v.name,v.year); };
+}
+
+/* 页面内的点击（榜单条目 / 榜单切换 / 返回） */
+document.addEventListener('click',function(e){
+  var cl=e.target.closest('[data-close]');
+  if(cl){ pgClose(cl.getAttribute('data-close')); return; }
+  var chip=e.target.closest('.rkChip');
+  if(chip){ loadRank(chip.getAttribute('data-coll')); return; }
+  var row=e.target.closest('.rkRow');
+  if(row){
+    var i=+row.getAttribute('data-ri');
+    var v=RK.list[i];
+    if(v) openByName(v.name,v.year);
+    return;
+  }
+  // 演员作品：拿片名去采集站搜（同名的优先年对得上）
+  var ago=e.target.closest('[data-akgo]');
+  if(ago){ pgCloseAll(); showActor(''); return; }
+  var as=e.target.closest('.akSort');
+  if(as){ AK.sort=as.getAttribute('data-aks'); lss('kx_aksort',AK.sort); if(AK.last) akRender(AK.last,AK.kw); return; }
+  var ar=e.target.closest('.akRow');
+  if(ar){
+    var aj=AK.show?AK.show[+ar.getAttribute('data-ai')]:null;
+    if(aj){ toast2('正在找「'+aj.name+'」…'); openByName2(aj.name,aj.year); }
+    return;
+  }
+  // 搜索没结果时那个「按演员找 →」的入口
+  var g2=e.target.closest('.akGo2');
+  if(g2){ pgCloseAll(); showActor(g2.getAttribute('data-ak')||''); return; }
+});
+
+/* openByName 的「指定去向」版本：从演员页进来时，找到就直接进详情，
+   不用把排行榜/演员页关掉（原来 openByName 里写死了 pgCloseAll）。 */
+function openByName2(name,year){
+  api('/api/search?kw='+encodeURIComponent(name),function(j){
+    var list=(j&&j.list)||[];
+    if(!list.length){ toast2('采集站里没找到「'+name+'」'); return; }
+    /* 以前直接拿 list[0]：搜「美人鱼2」拿到的是排第一的「咕噜咕噜美人鱼2」——
+       名字都不是同一部。现在先要完全同名，其次同年份，都没有才认第一个。 */
+    function nm(s){ return String(s||'').replace(/[\s·:：\-—\[\]（）()]/g,'').toLowerCase() }
+    var want=nm(name), pick=null, exact=false, i;
+    for(i=0;i<list.length;i++) if(nm(list[i].name)===want){ pick=list[i]; exact=true; break }
+    if(!pick&&year){
+      for(i=0;i<list.length;i++) if(String(list[i].year||'')===String(year)){ pick=list[i]; break }
+    }
+    if(!pick) pick=list[0];
+    if(!exact && nm(pick.name)!==want) toast2('没找到完全同名的，打开的是「'+pick.name+'」',2600);
+    pgCloseAll();
+    openDetail(pick);
+  });
+}
+
+/* 投屏面板里的「悬浮遥控」 */
+(function(){
+  var b=document.getElementById('cpFloat');
+  if(!b) return;
+  b.addEventListener('click',function(){
+    try{
+      if(window.KX&&KX.castFloat) KX.castFloat();
+      else toast2('这版没有悬浮遥控');
+    }catch(err){}
+  });
+})();
+
+/* ============================================================
+   收藏 / 历史 页
+   ============================================================ */
+$('tab').addEventListener('click',function(e){
+  var t=e.target.closest('.tb'); if(!t) return;
+  var k=t.getAttribute('data-t');
+  pgCloseAll();
+  bootVidHide();
+  /* 只有影片库有搜索框；切走就把顶栏收窄，正文跟着上移 */
+  document.body.classList.toggle('home', k==='home');
+  setSearchBar(k==='home'||k==='lib');
+  relayoutSoon();
+  var cs=$('tab').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i]===t);
+  if(k==='lib'){ $('hTitle').textContent='影片库'; S.mode='home'; S.done=false; S.busy=false; showHome(); setLibMode(true); loadList(true); refreshCats() }
+  else if(k==='home'){ $('hTitle').textContent='推荐'; S.mode='home'; S.done=false; S.busy=false; showHome(); setLibMode(false); recShow(true); loadList(true) }
+  else if(k==='fav') showFav();
+  else if(k==='hist') showHist();
+  else if(k==='dl') showDl();
+  else if(k==='rank') showRank();
+  else if(k==='short') openShortList();
+  else if(k==='rnd') showRnd();
+});
+/* 收藏/历史/下载这些页面写在 #pgbox 里，和影片库的 #grid 互斥显示。
+   以前这些页面直接 scroller.innerHTML=...，会把 #grid 节点一起销毁，
+   于是切回影片库时数据写进了已脱离文档的节点里 —— 界面上就是
+   「导航栏换了，页面还是上一个」。 */
+function showPage(){ try{ $('pgbox').style.display=''; $('grid').style.display='none';
+  $('more').style.display='none'; var rb=$('recBox'); if(rb) rb.classList.remove('on');
+  var lw=$('libWrap'); if(lw) lw.classList.remove('on') }catch(e){} }
+function showHome(){ try{ $('pgbox').style.display='none'; $('pgbox').innerHTML='';
+  $('grid').style.display=''; $('more').style.display='' }catch(e){} }
+function showFav(){
+  S.mode='fav'; S.done=true;
+  $('hTitle').textContent='收藏';
+  showPage();
+  if(!S.fav.length){
+    $('grid').style.display='none';
+    $('pgbox').innerHTML='<div class="empty"><div class="big">★</div>还没有收藏<br>在详情页点「收藏」就存在这里</div>';
+    return;
+  }
+  var h='<div class="hlist">';
+  for(var i=0;i<S.fav.length;i++){
+    var v=S.fav[i];
+    h+='<div class="hrow" data-s="'+esc(v.src)+'" data-i="'+esc(v.id)+'">'
+      +(v.pic?'<img src="'+esc(picp(v.pic,v.ref))+'">':'<div style="width:52px;height:74px;border-radius:7px;background:#212a37;flex-shrink:0"></div>')
+      +'<div class="info"><b>'+nm8(v.name)+'</b><small>'+esc(v.year||'')+(v.eps?' · '+v.eps+'集':'')
+      +(v.lines&&v.lines.length?(' · '+v.lines.length+'线路'):'')+'</small></div></div>';
+  }
+  h+='</div>';
+  $('pgbox').innerHTML=h;
+  $('scroller')._mode='fav';
+}
+function showHist(){
+  showPage();
+  S.mode='hist'; S.done=true;
+  $('hTitle').textContent='观看历史';
+  if(!S.hist.length){
+    $('pgbox').innerHTML='<div class="empty"><div class="big">◷</div>还没有观看记录</div>';
+    return;
+  }
+  var h='<div class="hhead"><small>共 '+S.hist.length+' 条</small>'
+      +'<span class="clr" id="histClr">清空记录</span></div>';
+  h+='<div class="hlist">';
+  for(var i=0;i<S.hist.length;i++){
+    var v=S.hist[i];
+    var pct=v.dur>0?Math.min(100,v.t/v.dur*100):0;
+    h+='<div class="hrow" data-h="'+i+'">'
+      +(v.pic?'<img src="'+esc(picp(v.pic,v.ref))+'">':'<div style="width:52px;height:74px;border-radius:7px;background:#212a37;flex-shrink:0"></div>')
+      +'<div class="info"><b>'+nm8(v.name)+'</b><small>'+esc(v.epName||'')+' · 看到 '+fmt(v.t)+(v.dur?' / '+fmt(v.dur):'')+'</small>'
+      +'<div class="pg"><i style="width:'+pct+'%"></i></div></div>'
+      +'<span class="del" data-dh="'+i+'">×</span></div>';
+  }
+  h+='</div>';
+  $('pgbox').innerHTML=h;
+  $('scroller')._mode='hist';
+}
+$('scroller').addEventListener('click',function(e){
+  // 榜单/随机页自己处理点击（条目是 .card 不是 .hrow，旧分支会误判）
+  if(S.mode==='rank'||S.mode==='rnd'){ rrClick(e); return; }
+  // 观看历史：单条删除
+  var dx=e.target.closest('.del');
+  if(dx && dx.hasAttribute('data-dh')){
+    e.stopPropagation();
+    var di=+dx.getAttribute('data-dh');
+    S.hist.splice(di,1);
+    lss('kx_hist',S.hist);
+    showHist();
+    return;
+  }
+  // 观看历史：清空（同样点两下）
+  var hc=e.target.closest('#histClr');
+  if(hc){
+    e.stopPropagation();
+    if(hc.getAttribute('data-armed')==='1'){
+      S.hist=[]; lss('kx_hist',S.hist); showHist();
+      tip('观看记录已清空',1600);
+    }else{
+      hc.setAttribute('data-armed','1');
+      hc.textContent='再点一次清空';
+      hc.classList.add('warn');
+    }
+    return;
+  }
+  var r=e.target.closest('.hrow'); if(!r) return;
+  if(S.mode==='hist'){
+    var i=+r.getAttribute('data-h'); var h=S.hist[i];
+    if(!h) return;
+    resumeFrom(h);
+  }else if(S.mode==='fav'){
+    var src=r.getAttribute('data-s'), id=r.getAttribute('data-i');
+    var v=null;
+    for(var k=0;k<S.fav.length;k++) if(S.fav[k].src===src&&S.fav[k].id===id) v=S.fav[k];
+    if(!v) return;
+    openDetail(v);
+  }
+});
+/** 从历史记录直接开播：省一次搜索，直接用缓存的 src+id 拉选集 */
+function resumeFrom(h){
+  S.d={src:h.src,id:h.id,name:h.name,pic:h.pic,ref:h.ref||'',eps:0,lines:[],__userLine:false};
+  S.line=0;
+  $('dName').textContent=h.name||'—';
+  var _hp=picp(h.pic); $('dPic').src=_hp; $('dBg').style.backgroundImage=_hp?('url("'+_hp+'")'):'none';
+  $('dTags').innerHTML=''; $('dDesc').textContent='';
+  $('dLines').innerHTML='<div class="lchip on">原线路 · 加载中</div>';
+  $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">正在恢复上次播放…</div>';
+  $('detail').classList.add('show','in');
+  var dv=S.d;
+  // ① 先用历史原线路立刻拿选集并续播上次进度，不等全网搜齐
+  api('/api/play?src='+encodeURIComponent(h.src)+'&id='+encodeURIComponent(h.id)+'&line=0'
+      +'&name='+encodeURIComponent(h.name||''),function(j){
+    if(S.d!==dv) return;
+    if(!j||!j.eps){
+      if(dv.__userLine) return;
+      $('dEps').innerHTML='<div class="loadmore" style="grid-column:1/-1">正在重新找片源…</div>';
+      fetchLines(S.d,0);
+      return;
+    }
+    S.eps=j.eps;
+    if(!dv.lines || !dv.lines.length) dv.lines=[{from:j.lineName||'线路1', n:j.eps.length}];
+    syncDetailLinesDom(dv);
+    $('dEpT').textContent='选集（'+j.eps.length+' 集）';
+    var g='';
+    for(var i=0;i<j.eps.length;i++) g+='<div class="ep'+(i===h.ep?' cur':'')+'" data-e="'+i+'">'+esc(j.eps[i].name)+'</div>';
+    $('dEps').innerHTML=g;
+    $('dPlay').textContent='▶ 继续看 '+(h.epName||'');
+    setTimeout(function(){ if(S.d===dv && !dv.__userLine) playAt(h.ep) },120);
+  });
+  // ② 同时流式搜全网线路，来一个源就往前端加一批，历史里也能看到全部线路
+  startLineStream(dv, true, function(j, done){
+    if(S.d!==dv) return;
+    if(!dv.lines || !dv.lines.length) syncDetailLinesDom(dv);
+    if(done && (!dv.lines || !dv.lines.length)) syncDetailLinesDom(dv);
+  });
+}
+
+
+/* ============================================================
+   按演员找影片（豆瓣人物 -> 作品列表 -> 拿片名去采集站搜）
+   接口：/api/actor?kw=名字  → {celebs:[{id,name,img}], name, works:[{name,year,pic,score,subtype,roles}]}
+   为什么走豆瓣：采集站的 vod_actor 只有一片糊在一起的演员名，搜「周星驰」只能靠
+   服务端把整页结果拉回来一条条 contains，慢且漏；豆瓣有现成的人物→作品表，一次就全。
+   ============================================================ */
+var AK={kw:'', busy:false, last:null, sort:ls('kx_aksort','score')};
+
+function showActor(kw, pre){
+  S.mode='act';
+  pgOpen('pageActor');
+  var inp=$('akIn');
+  if(kw){
+    inp.value=kw;
+    /* 从搜索横条点进来时已经拿到豆瓣那份数据了，直接画，不用再等一轮 */
+    if(pre&&pre.works){ AK.kw=kw; AK.last=pre; akRender(pre,kw); return }
+    akSearch(kw); return
+  }
+  var l=ls('kx_aklast','');
+  if(l){ inp.value=l; akSearch(l) }
+}
+
+function akSearch(kw){
+  kw=(kw||'').trim();
+  if(!kw){ tip('先输入演员名字',1400); return }
+  if(AK.busy) return;
+  AK.busy=true; AK.kw=kw;
+  lss('kx_aklast',kw);
+  $('akBody').innerHTML='<div class="rkEmpty">正在找「'+esc(kw)+'」…</div>';
+  api('/api/actor?kw='+encodeURIComponent(kw),function(j){
+    AK.busy=false;
+    if(!j){ $('akBody').innerHTML='<div class="rkEmpty">豆瓣没连上，等会儿再试</div>'; return }
+    AK.last=j;
+    akRender(j,kw);
+  });
+}
+
+function akRender(j,kw){
+  var ws=((j&&j.works)||[]).slice();
+  /* 豆瓣的 works 接口不吃 sortby（实测 time/score/vote 返回一模一样），只能自己排。
+     默认按评分：用户的目的是「这人有什么好片」，一堆 3 分以下的烂片排前面没意义。 */
+  var NY=new Date().getFullYear();
+  if(AK.sort==='year') ws.sort(function(a,b){
+    // 未上映（年份比我大）和没评分的烂片垫底，不然 2040 年的「待上映」全堵在第一屏
+    var ya=+a.year||0, yb=+b.year||0;
+    var fa=(ya>NY||ya<1900)?-1:ya, fb=(yb>NY||yb<1900)?-1:yb;
+    if(fa!==fb) return fb-fa;
+    return (b.score||0)-(a.score||0);
+  });
+  else ws.sort(function(a,b){ return (b.score||0)-(a.score||0) });
+  AK.show=ws;
+  var h='';
+  if(!ws.length){
+    var cs=(j&&j.celebs)||[];
+    h='<div class="rkEmpty" style="padding:30px 14px">没找到演员「'+esc((j&&j.name)||kw)+'」的作品'
+      +(cs.length?('<br><span style="color:#6f7a8c">豆瓣里叫这个的人有 '+cs.length+' 个</span>'):'')
+      +'</div>';
+    $('akBody').innerHTML=h;
+    return;
+  }
+  var who=(j.name||kw);
+  h='<div class="akHead"><span>'+esc(who)+' · 共 '+ws.length+' 部</span>'
+    +'<span class="akSortWrap">'
+    +'<span class="akSort'+(AK.sort==='score'?' on':'')+'" data-aks="score">评分</span>'
+    +'<span class="akSort'+(AK.sort==='year'?' on':'')+'" data-aks="year">年份</span>'
+    +'</span></div>';
+  h+='<div class="hlist">';
+  for(var i=0;i<ws.length;i++){
+    var v=ws[i];
+    var sub=[];
+    if(v.year) sub.push(v.year);
+    if(v.roles) sub.push(v.roles);
+    var sc=(v.score>=0)?('★ '+v.score.toFixed(1)):'';
+    h+='<div class="hrow akRow" data-ai="'+i+'">'
+      +(v.pic?'<img src="'+esc(picp(v.pic))+'">':'<div style="width:52px;height:74px;border-radius:7px;background:#212a37;flex-shrink:0"></div>')
+      +'<div class="info"><b>'+nm8(v.name)+'</b><small>'+esc(sub.join(' · '))+'</small></div>'
+      +(sc?'<span style="color:#ff5a52;font-size:12px;flex-shrink:0">'+sc+'</span>':'')
+      +'</div>';
+  }
+  h+='</div>';
+  $('akBody').innerHTML=h;
+}
+
+$('akGo').addEventListener('click',function(){ $('akIn').blur(); akSearch($('akIn').value) });
+$('akIn').addEventListener('keydown',function(e){ if(e.key==='Enter'){ this.blur(); akSearch(this.value) } });
+
+/* ============================================================
+   返回键（原生调用）
+   ============================================================ */
+window.__back=function(){
+  if($('shv').classList.contains('on')){ closeShort(); return true }
+  /* 层级从最上面那层开始退：遥控面板 > 选集抽屉 > 播放页 > 详情页 > 首页 */
+  var cp=document.getElementById('castPanel');
+  if(cp&&cp.classList.contains('on')){ cpClose2(); return true }
+  if($('epDrawer').classList.contains('on')){ closeEpDrawer(); return true }
+  if($('pv').classList.contains('show')){ exitPlay(); return true }
+  var d=$('detail');
+  if(d.classList.contains('show')){
+    d.classList.remove('show','in');
+    return true;
+  }
+  /* 榜单 / 随便看 / 设置这些是盖在首页上的独立页，先关掉它们。
+     关掉的同时必须把 mode 和底部导航归位 —— 只关页面不归位的话，界面已经
+     回到首页、S.mode 还是 'rank'，再按一次返回才走 mode 分支，用户会觉得
+     「按一下没反应」。 */
+  var pgs=['pageShort','pageSet','pageRank','pageRnd','pageActor'];
+  for(var pi=0;pi<pgs.length;pi++){
+    var pe=$(pgs[pi]);
+    if(pe&&pe.classList.contains('show')){
+      pgClose(pgs[pi]);
+      if(S.mode&&S.mode!=='home'){ S.mode='home'; S.done=false; S.busy=false; resetHomeTab() }
+      return true;
+    }
+  }
+  if(S.mode==='dl'){ clearTimeout(dlTimer); }
+  if(S.mode&&S.mode!=='home'){
+    S.mode='home'; S.done=false; S.busy=false; showHome();
+    var cs=$('tab').children;
+    for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',i===0);
+    $('hTitle').textContent='影片库';
+    loadList(true);
+    return true;
+  }
+  return false;
+};
+
+/* ============================================================
+   返回键的最终兜底：无论当前停在哪一页，都能退回主界面。
+   原生那边只有在 window.__goHome() 也返回 false（= 已经在主界面）
+   时才把任务丢到后台，所以按多少次返回都不会退出程序。
+   ============================================================ */
+/** 搜索框只属于「推荐」「影片库」两栏，其余 tab 收起来（顺手关掉联想下拉）。 */
+function setSearchBar(on){
+  try{
+    document.body.classList.toggle('nosearch',!on);
+    if(!on){ var d=$('sdrop'); if(d) d.classList.remove('show'); }
+  }catch(e){}
+}
+/** 把底部导航、标题、正文都切回「影片库」。 */
+function resetHomeTab(){
+  var cs=$('tab').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i].getAttribute('data-t')==='home');
+  document.body.classList.add('home');
+  setSearchBar(true);
+  setLibMode(false);
+  recShow(true);
+  relayoutSoon();
+  $('hTitle').textContent='推荐';
+  showHome();
+}
+
+window.__goHome=function(){
+  try{
+    var i,any=false;
+    var pgs=['pageSet','pageRank','pageRnd','pageActor'];
+    for(i=0;i<pgs.length;i++){
+      var pe=$(pgs[i]);
+      if(pe&&pe.classList.contains('show')){ pgClose(pgs[i]); any=true }
+    }
+    var d=$('detail');
+    if(d&&d.classList.contains('show')){ d.classList.remove('show','in'); any=true }
+    var pv=$('pv');
+    if(pv&&pv.classList.contains('show')){ try{ exitPlay(); any=true }catch(e2){} }
+    var cp=document.getElementById('castPanel');
+    if(cp&&cp.classList.contains('on')){ try{ cpClose2(); any=true }catch(e3){} }
+    var ed=$('epDrawer');
+    if(ed&&ed.classList.contains('on')){ try{ closeEpDrawer(); any=true }catch(e4){} }
+    if(S.mode&&S.mode!=='home'){
+      S.mode='home'; S.done=false; S.busy=false; showHome();
+      var cs=$('tab').children;
+      for(i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i].getAttribute('data-t')==='home');
+      document.body.classList.add('home');
+      setSearchBar(true);
+      relayoutSoon();
+      $('hTitle').textContent='推荐';
+      loadList(true);
+      any=true;
+    }
+    return any;   /* false = 已经在主界面 */
+  }catch(e){ return false }
+};
+
+/* ---------- 启动 ---------- */
+layoutBars();
+relayoutSoon();
+window.addEventListener('resize',relayoutSoon);
+window.addEventListener('orientationchange',function(){setTimeout(relayoutSoon,260)});
+if(window.visualViewport){window.visualViewport.addEventListener('resize',relayoutSoon)}
+loadCats();
+setLibMode(false);
+recShow(true);
+/* ---------- 投屏 ---------- */
+window.__castList=function(list){
+  var h='';
+  if(!list||!list.length){
+    h='<div class="empty" style="padding:26px 10px">没找到可投屏的设备<br><small style="color:#5f6b7d">确认手机和电视连同一个 WiFi</small></div>';
+  }else{
+    for(var i=0;i<list.length;i++){
+      h+='<div class="hrow" style="margin-bottom:6px" data-cast="'+list[i].i+'">'
+        +'<div style="width:34px;height:34px;border-radius:9px;background:rgba(255,90,82,.14);'
+        +'display:flex;align-items:center;justify-content:center;color:#ff5a52;font-size:15px">📺</div>'
+        +'<div class="info"><b>'+esc(list[i].name)+'</b></div></div>';
+    }
+  }
+  $('epGrid2').innerHTML='<div style="grid-column:1/-1">'+h+'</div>';
+  $('epTitle').textContent='投屏到…';
+  $('epDrawer').classList.add('on'); $('epMask').classList.add('on');
+  CASTLIST=list||[];
+};
+var CAST={on:false,i:-1,name:'',drag:0,volDrag:0};
+window.__castOk=function(msg){
+  tip(msg,2000); closeEpDrawer();
+  CAST.on=true;
+  $('castPill').classList.add('on');
+  // 投屏后本地必须停：不停就是两头同时出声，而且白白跑流量
+  try{ vid.pause() }catch(e){}
+  try{ nat('castState') }catch(e){}
+  /* 把本地量到的时长推给原生：有些电视 GetPositionInfo 的 TrackDuration 一直是
+     00:00:00，遥控就永远不知道总长、进度条拖不动。投的是同一份清单，时长一样。 */
+  (function pushDur(times){
+    var iv=setInterval(function(){
+      var d=0;
+      try{ d=(vid&&isFinite(vid.duration))?vid.duration:0 }catch(e){}
+      if(!d || d<1){ try{ d=(S.p&&S.p.dur)||0 }catch(e2){} }
+      if(d>1){ try{ nat('castSetDur', String(Math.round(d))) }catch(e3){} clearInterval(iv); return }
+      if(--times<=0) clearInterval(iv);
+    },400);
+  })(8);
+  setTimeout(function(){ if(!$('castPanel').classList.contains('on')) cpOpen() },360);
+};
+window.__castErr=function(msg){ tip(msg,2600) };
+
+/* 投屏模式：默认 HLS（能拖进度）。老电视不认 m3u8 时勾兼容模式，
+   服务端把整集分片拼成一条 MPEG-TS 流推过去，代价是不能拖。 */
+function castMode(){ return ls('kx_castcompat',0)?'ts':'hls' }
+(function(){
+  var c=document.getElementById('cpCompat'); if(!c) return;
+  c.checked = !!ls('kx_castcompat',0);
+  c.addEventListener('change',function(){
+    lss('kx_castcompat', this.checked?1:0);
+    tip(this.checked?'已切到兼容模式，重新点一次投屏生效':'已切回高清（HLS）模式，重新点一次投屏生效',2400);
+  });
+})();
+
+/* 悬浮遥控窗的「上一集/下一集」：Java 只有 taskId/地址，选集列表在页面这边。
+   投屏中换集＝直接在电视上换，本地不播。 */
+window.__castEpStep=function(d){
+  if(!CAST.on) return;
+  var n=(S.p.i||0)+d;
+  if(!S.p.eps||!S.p.eps.length){ tip('选集还没加载'); return }
+  if(n<0||n>=S.p.eps.length){ tip(d>0?'已经是最后一集':'已经是第一集',1600); return }
+  playAt(n);
+};
+var CASTLIST=[];
+$('bCast').addEventListener('click',function(){
+  if(CAST.on){ cpOpen(); return }
+  if(!KX||!KX.castDiscover){ tip('这个版本不支持投屏'); return }
+  tip('正在搜索设备…',1800);
+  nat('castDiscover');
+});
+$('epGrid2').addEventListener('click',function(e){
+  var t=e.target.closest('[data-cast]'); if(!t) return;
+  var i=+t.getAttribute('data-cast');
+  CAST.i=i;
+  closeEpDrawer();
+  tip('正在连接电视…');
+  if(S.p.offlineId){
+    nat('castPlay', i, S.p.offlineId);
+  }else{
+    var ep=S.p.eps&&S.p.eps[S.p.i];
+    if(!ep){ tip('还没开始播放，先点某一集'); return }
+    var tv=S.p.vod||{};
+    var tt=(tv.name||'')+' '+(ep.name||'');
+    nat('castPlayAt', i, tv.src, tv.id, (S.p.line||0), (S.p.i||0), castMode(), tt);
+  }
+});
+
+/* ============================================================
+   投屏遥控
+   状态来源：原生每 2 秒读一次电视的 GetPositionInfo / GetVolume，
+   通过 window.__castState 推过来。页面不主动堵塞发请求。
+   ============================================================ */
+function fmtT(x){
+  x=Math.max(0,Math.floor(x||0));
+  var m=Math.floor(x/60),h=Math.floor(m/60); m=m%60;
+  var p=function(n){return (n<10?'0':'')+n};
+  return (h>0?(h+':'+p(m)):(''+m))+':'+p(x%60);
+}
+/* 心跳之间按本地时间把光标往前推，1 秒一次的心跳也能看出在走 */
+setInterval(function(){
+  if(!CAST.on || !(CAST.dur>0) || CAST.drag || CAST.off) return;
+  if(!CAST.playing || !(CAST.baseAt>0)) return;
+  var t=CAST.base+(Date.now()-CAST.baseAt)/1000;
+  if(t<0) t=0; if(t>CAST.dur) t=CAST.dur;
+  $('cpSeek').value=Math.round(t/CAST.dur*1000);
+  $('cpCur').textContent=fmtT(t);
+},250);
+
+function cpOpen(){ $('castPanel').classList.add('on'); $('castMask').classList.add('on') }
+function cpClose2(){ $('castPanel').classList.remove('on'); $('castMask').classList.remove('on') }
+window.__castOff=function(){
+  CAST.on=false; CAST.i=-1; CAST.name='';
+  $('castPill').classList.remove('on');
+  cpClose2();
+  tip('已停止投屏',1800);
+};
+window.__castState=function(o){
+  if(!o) return;
+  if(!o.on) return;
+  CAST.name=o.name||'';
+  if(o.name){ $('cpDev').textContent='投到 '+o.name; $('castPillT').textContent=o.name }
+  else { $('cpDev').textContent='正在投屏'; $('castPillT').textContent='投屏中' }
+  /* 心跳：原生每秒问一次电视「你在哪」。连续 3 次没回应就标掉线，
+     不然用户只会觉得遥控坏了、进度也不动，但界面上一点提示都没有。 */
+  if(o.online===false){
+    if(!CAST.off){ CAST.off=1; $('cpDev').textContent='电视没有回应（心跳中断）'; }
+  }else if(CAST.off){
+    CAST.off=0;
+    $('cpDev').textContent=(o.name?'投到 '+o.name:'正在投屏');
+  }
+  CAST.dur=o.dur||0;
+  $('cpToggle').textContent=o.playing?'⏸':'▶';
+  if(o.dur>0){
+    $('cpDur').textContent=fmtT(o.dur);
+    if(!CAST.drag){
+      var v=Math.round(Math.max(0,Math.min(o.pos,o.dur))/o.dur*1000);
+      $('cpSeek').value=v;
+      $('cpCur').textContent=fmtT(o.pos);
+      /* 记下这一拍，之后 1 秒内本地插值（心跳 1s，界面看起来是连续的） */
+      CAST.base=o.pos; CAST.baseAt=Date.now(); CAST.playing=!!o.playing;
+    }
+  }else if(o.pos>=0){
+    $('cpCur').textContent=fmtT(o.pos);
+  }
+  if(o.vol>=0 && !CAST.volDrag){
+    $('cpVol').value=o.vol; $('cpVolN').textContent=o.vol;
+  }
+};
+$('cpClose').addEventListener('click',cpClose2);
+$('castMask').addEventListener('click',cpClose2);
+$('castPill').addEventListener('click',function(){ cpOpen() });
+$('cpStop').addEventListener('click',function(){
+  cpClose2();
+  nat('castCtl','stop','0');
+});
+$('cpEps').addEventListener('click',function(){
+  if(!S.p.eps||!S.p.eps.length){ tip('选集还没加载'); return }
+  cpClose2();
+  DLMODE=0;
+  var h='';
+  for(var i=0;i<S.p.eps.length;i++){
+    h+='<div class="ep'+(i===S.p.i?' cur':'')+'" data-e="'+i+'">'+esc(S.p.eps[i].name)+'</div>';
+  }
+  $('epGrid2').innerHTML=h;
+  $('epTitle').textContent='投到电视 · 选集';
+  $('epDrawer').classList.add('on'); $('epMask').classList.add('on');
+});
+/* 拖动进度：松开才发，拖的时候只更新数字 */
+$('cpSeek').addEventListener('input',function(){
+  CAST.drag=1;
+  if(CAST.dur>0) $('cpCur').textContent=fmtT(this.value/1000*CAST.dur);
+});
+$('cpSeek').addEventListener('change',function(){
+  CAST.drag=0;
+  if(!(CAST.dur>0)){ tip('电视还没告诉总时长，稍等一下'); return }
+  var t=Math.round(this.value/1000*CAST.dur);
+  nat('castCtl','seek',String(t));
+});
+/* 音量：拖动节流 180ms */
+var volT=0;
+$('cpVol').addEventListener('input',function(){
+  CAST.volDrag=1;
+  $('cpVolN').textContent=this.value;
+  var v=+this.value;
+  clearTimeout(volT);
+  volT=setTimeout(function(){ nat('castCtl','volume',String(v)) },180);
+});
+$('cpVol').addEventListener('change',function(){
+  CAST.volDrag=0;
+  nat('castCtl','volume',String(+this.value));
+});
+/* 快退/快进/暂停 */
+var cpRow=document.querySelector('#castPanel .cpRow');
+if(cpRow) cpRow.addEventListener('click',function(e){
+  var b=e.target.closest('[data-op]'); if(!b) return;
+  var op=b.getAttribute('data-op'), v=b.getAttribute('data-v')||'0';
+  if(op==='toggle'){ nat('castCtl','toggle','0'); }
+  else { nat('castCtl',op,v); }
+});
+
+/* ============================================================
+   短剧：竖屏全屏 · 上滑换一部（仿抖音 / 红果）
+   ============================================================ */
+var SH={list:[],i:0,hls:null,load:0,on:false,playing:false};
+/* 只有「画面还没出来」时才显示上滑提示；出画面就收掉（用户 2026-12-26 要求） */
+function shHintShow(on,text){
+  var h=$('shHint'); if(!h) return;
+  if(!on){ h.style.display='none'; return }
+  h.textContent=text||'\u4e0a\u6ed1\u770b\u4e0b\u4e00\u90e8';
+  h.style.display='block'; h.style.opacity='1';
+}
+var SHC={cats:null,key:'shorts',list:[],gen:0,kw:''};
+
+/* 进「短剧」：左分类 / 右海报（各滚各的），点封面才进竖屏 */
+function openShortList(){
+  S.mode='short';
+  pgOpen('pageShort');
+  if(!SHC.cats){
+    $('shSide').innerHTML='<div class="lch">\u2026</div>';
+    api('/api/scats',function(j){
+      SHC.cats=(j&&j.cats)||[];
+      if(!SHC.cats.length) SHC.cats=[{key:'shorts',name:'\u5168\u90e8',n:1}];
+      loadShortList(SHC.key);
+    });
+    return;
+  }
+  loadShortList(SHC.key);
+}
+
+function shRenderSide(){
+  var h='', cs=SHC.cats||[];
+  for(var i=0;i<cs.length;i++){
+    h+='<div class="lch'+(cs[i].key===SHC.key?' on':'')+'" data-sk="'+esc(cs[i].key)+'">'+nm8(cs[i].name)+'</div>';
+  }
+  var sd=$('shSide'); var keep=sd.scrollTop;
+  sd.innerHTML=h; sd.scrollTop=keep;
+}
+
+function shGridPaint(l){
+  var g=$('shGrid');
+  SHC.list=l||[];
+  if(!SHC.list.length){ g.innerHTML='<div class="rkEmpty">\u8fd9\u4e2a\u5206\u7c7b\u6682\u65f6\u62c9\u4e0d\u5230\u4e1c\u897f</div>'; return }
+  var x='';
+  for(var i=0;i<SHC.list.length;i++){
+    var v=SHC.list[i];
+    x+='<div class="card hw" data-i="'+i+'">'
+      +'<div class="pic" style="'+(v.pic?'':'background:#212a37')+'"'
+      +(v.pic?' data-src="'+esc(v.pic)+'" data-ref="'+esc(v.ref||'')+'"':'')+'>'
+      +(v.pic?'':'<div class="ph">'+esc((v.name||'?').charAt(0))+'</div>')+'</div>'
+      +(v.remarks?'<div class="badge">'+esc(v.remarks)+'</div>':'')
+      +'<div class="mask"><div class="nm">'+nm8(v.name)+'</div>'
+      +(v.year?'<div class="rm">'+esc(v.year)+'</div>':'')+'</div></div>';
+  }
+  g.innerHTML=x;
+  lazyImg(g);
+  $('shMain').scrollTop=0;
+}
+
+function loadShortList(key){
+  SHC.key=key||'shorts';
+  SHC.kw='';
+  shRenderSide();
+  var g=$('shGrid');
+  g.innerHTML='';
+  for(var k=0;k<9;k++) g.insertAdjacentHTML('beforeend','<div class="card skelcard"><div class="pic skel"></div></div>');
+  var my=++SHC.gen;
+  api('/api/list?t='+encodeURIComponent(SHC.key)+'&n=60&rnd='+(((Math.random()*1e9)|0)+1),function(j){
+    if(my!==SHC.gen) return;
+    if(!j||!j.list){ g.innerHTML='<div class="rkEmpty">\u62c9\u4e0d\u5230\u6570\u636e</div>'; return }
+    shGridPaint(j.list);
+  });
+}
+
+/* 短剧专用搜索：/api/search?st=1 —— 后端只留短剧类的结果 */
+var shLive=null;
+function shSearch(kw){
+  kw=(kw||'').trim();
+  if(!kw){ loadShortList(SHC.key); return }
+  SHC.kw=kw;
+  var g=$('shGrid');
+  g.innerHTML='';
+  for(var k=0;k<9;k++) g.insertAdjacentHTML('beforeend','<div class="card skelcard"><div class="pic skel"></div></div>');
+  var my=++SHC.gen;
+  api('/api/search?st=1&kw='+encodeURIComponent(kw),function(j){
+    if(my!==SHC.gen) return;
+    if(!j){ g.innerHTML='<div class="rkEmpty">\u641c\u4e0d\u5230</div>'; return }
+    var l=j.list||[];
+    if(!l.length){ g.innerHTML='<div class="rkEmpty">\u6ca1\u641c\u5230\u300c'+esc(kw)+'\u300d\u7684\u77ed\u5267</div>'; return }
+    shGridPaint(l);
+  });
+}
+
+/* 点封面 → 从这个列表开播（上滑就是列表里的下一部） */
+function openShort(list, idx){
+  SH.list=list||[]; SH.i=idx||0;
+  if(!SH.list.length) return;
+  SH.on=true; $('shv').classList.add('on');
+  document.body.classList.add('fs');
+  /* 短剧必须**竖屏**：lock(true) 是横屏（普通播放页那样），这里传 false */
+  nat('lock',false); nat('fullscreen',true);
+  shPlay(SH.i);
+}
+
+function closeShort(){
+  SH.on=false; SH.load++; SH.playing=false; shHintShow(false);
+  if(window.__shProgReset) window.__shProgReset();
+  $('shv').classList.remove('on');
+  try{ if(SH.hls){ SH.hls.destroy(); SH.hls=null } }catch(e){}
+  var v=$('shVid'); try{ v.pause(); v.removeAttribute('src'); v.load() }catch(e){}
+  document.body.classList.remove('fs');
+  setSearchBar(true);
+  nat('lock',false); nat('fullscreen',false);
+  var cs=$('tab').children;
+  for(var i=0;i<cs.length;i++) cs[i].classList.toggle('on',cs[i].getAttribute('data-t')==='home');
+  S.mode='home'; $('hTitle').textContent='\u63a8\u8350';
+  showHome(); setLibMode(false); recShow(true);
+}
+
+function shPlay(k){
+  if(!SH.list.length) return;
+  if(k<0) k=0;
+  if(k>=SH.list.length){ k=SH.list.length-1; }
+  SH.i=k;
+  var v=SH.list[k];
+  $('shName').textContent=v.name||'\u2014';
+  var sub=[v.cat||v.type||'', v.year||'', (v.eps? v.eps+'\u96c6':'')].filter(Boolean).join(' \u00b7 ');
+  $('shSub').textContent=sub||'\u77ed\u5267';
+  $('shIdx').textContent=(k+1)+' / '+SH.list.length;
+  $('shSpin').style.display='block';
+  SH.playing=false; shHintShow(true);   /* 还没出画面 → 给个「上滑看下一部」 */
+  if(window.__shProgReset) window.__shProgReset();
+  var my=++SH.load;
+  api('/api/play?src='+encodeURIComponent(v.src)+'&id='+encodeURIComponent(v.id)+'&line=0',function(j){
+    if(my!==SH.load||!SH.on) return;
+    if(!j||!j.eps||!j.eps.length){ if(k+1<SH.list.length) shPlay(k+1); return; }
+    var ep=j.eps[0];
+    shStart(ep.proxy||ep.u, my);
+  });
+}
+
+function shStart(url,my){
+  var v=$('shVid');
+  try{ if(SH.hls){ SH.hls.destroy(); SH.hls=null } }catch(e){}
+  try{ v.pause(); v.removeAttribute('src'); v.load() }catch(e){}
+  if(window.Hls && Hls.isSupported()){
+    SH.hls=new Hls({maxBufferLength:20,maxMaxBufferLength:40,enableWorker:true,backBufferLength:10});
+    SH.hls.loadSource(url); SH.hls.attachMedia(v);
+    SH.hls.on(Hls.Events.MANIFEST_PARSED,function(){
+      if(my!==SH.load) return;
+      $('shSpin').style.display='none';
+      v.play().catch(function(){});
+    });
+    SH.hls.on(Hls.Events.ERROR,function(e,d){
+      if(d&&d.fatal&&my===SH.load){ $('shSpin').style.display='none'; if(SH.i+1<SH.list.length) shPlay(SH.i+1); }
+    });
+  }else{
+    v.src=url;
+    v.onloadedmetadata=function(){ $('shSpin').style.display='none'; v.play().catch(function(){}) };
+    v.load();
+  }
+}
+
+
+/* 短剧列表页：左侧分类 + 搜索框 + 卡片点击 */
+$('shSide').addEventListener('click',function(e){
+  var c=e.target.closest('.lch'); if(!c) return;
+  var k=c.getAttribute('data-sk'); if(!k) return;
+  clearTimeout(shLive);
+  if($('shIn').value){ $('shIn').value='' }
+  loadShortList(k);
+});
+$('shIn').addEventListener('input',function(){
+  var v=this.value;
+  clearTimeout(shLive);
+  shLive=setTimeout(function(){ shSearch(v) },420);
+});
+$('shClr').addEventListener('click',function(){
+  $('shIn').value=''; clearTimeout(shLive); shSearch('');
+});
+$('shGrid').addEventListener('click',function(e){
+  var c=e.target.closest('.card'); if(!c) return;
+  if(!c.hasAttribute('data-i')) return;
+  openShort(SHC.list, +c.getAttribute('data-i'));
+});
+
+$('shBack').addEventListener('click',closeShort);
+$('shVid').addEventListener('ended',function(){ shPlay(SH.i+1) });
+/* 首帧渲染出来了（playing）= 收掉上滑提示，之后不再显示 */
+$('shVid').addEventListener('playing',function(){ SH.playing=true; shHintShow(false) });
+
+/* 手势：上滑下一部 / 下滑上一部 / 轻点暂停·继续 */
+(function(){
+  var sv=$('shv'), y0=0, x0=0, t0=0, moved=false, lp=null, lpHit=false;
+  function endLp(){
+    if(lp){ clearTimeout(lp); lp=null }
+    var v=$('shVid');
+    if(v && v.playbackRate!==1){ try{ v.playbackRate=1 }catch(e){} }
+    shHintShow(!SH.playing);
+  }
+  sv.addEventListener('touchstart',function(e){
+    var t=e.touches[0]; y0=t.clientY; x0=t.clientX; t0=Date.now(); moved=false; lpHit=false;
+    /* 长按 450ms 未松手未滑动 → 2 倍速 */
+    lp=setTimeout(function(){
+      if(moved||!y0) return;
+      lpHit=true; lp=null;
+      var v=$('shVid'); try{ v.playbackRate=2; if(v.paused) v.play() }catch(err){}
+      shHintShow(true,'2\u00d7 \u500d\u901f');
+    },450);
+  },{passive:true});
+  sv.addEventListener('touchmove',function(e){
+    if(!y0) return;
+    var t=e.touches[0];
+    if(Math.abs(t.clientY-y0)>14||Math.abs(t.clientX-x0)>14){ moved=true; endLp() }
+  },{passive:true});
+  sv.addEventListener('touchcancel',function(){ endLp() },{passive:true});
+  sv.addEventListener('touchend',function(e){
+    if(!y0) return;
+    var t=e.changedTouches[0], dy=t.clientY-y0, dx=t.clientX-x0, ms=Date.now()-t0;
+    var wasLong = lpHit; lpHit=false;
+    endLp();
+    y0=0;
+    if(wasLong) return;              /* 刚才是长按 2 倍速，抬手什么都不做 */
+    if(Math.abs(dy)>Math.abs(dx) && Math.abs(dy)>60){
+      if(dy>0) shPlay(SH.i-1); else shPlay(SH.i+1);
+      return;
+    }
+    if(!moved && ms<320){
+      var v=$('shVid');
+      if(v.paused){ v.play().catch(function(){}) } else { v.pause() }
+    }
+  },{passive:true});
+})();
+
+
+/* 短剧进度条：可直接拖 / 在条上滑（2026-12-26） */
+(function(){
+  var box=$('shProg'); if(!box) return;
+  var pt=box.querySelector('.pt'), v=$('shVid'), drag=false, lastSeek=0;
+  function ratio(e){
+    var r=pt.getBoundingClientRect();
+    var tp=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;
+    return Math.max(0, Math.min(1, (tp.clientX-r.left)/Math.max(1,r.width)));
+  }
+  function paint(p,d,c){
+    p=Math.max(0,Math.min(1,p||0));
+    $('shPF').style.width=(p*100)+'%'; $('shPK').style.left=(p*100)+'%';
+    if(d>0 && isFinite(d)){ $('shTC').textContent=fmt(c); $('shTD').textContent=fmt(d) }
+  }
+  function apply(e,commit){
+    var d=v.duration||0, p=ratio(e);
+    if(!(d>0) || !isFinite(d)){ paint(0,0,0); return }
+    paint(p,d,p*d);
+    var now=Date.now();
+    if(commit || now-lastSeek>120){ lastSeek=now; try{ v.currentTime=p*d }catch(err){} }
+  }
+  function down(e){ drag=true; box.classList.add('drag'); apply(e,false); e.stopPropagation(); if(e.cancelable) e.preventDefault() }
+  function move(e){ if(!drag) return; apply(e,false); e.stopPropagation(); if(e.cancelable) e.preventDefault() }
+  function up(e){ if(!drag) return; drag=false; box.classList.remove('drag'); apply(e,true); e.stopPropagation(); if(e.cancelable) e.preventDefault() }
+  box.addEventListener('touchstart',down,{passive:false});
+  box.addEventListener('touchmove',move,{passive:false});
+  box.addEventListener('touchend',up,{passive:false});
+  box.addEventListener('touchcancel',up,{passive:false});
+  box.addEventListener('mousedown',down);
+  window.addEventListener('mousemove',move);
+  window.addEventListener('mouseup',up);
+  v.addEventListener('timeupdate',function(){ if(drag) return; var d=v.duration||0, c=v.currentTime||0; paint(d>0?c/d:0,d,c) });
+  v.addEventListener('loadedmetadata',function(){ var d=v.duration||0; if(d>0&&isFinite(d)) $('shTD').textContent=fmt(d) });
+  window.__shProgReset=function(){ $('shPF').style.width='0%'; $('shPK').style.left='0%'; $('shTC').textContent='00:00'; $('shTD').textContent='00:00' };
+})();
+</script>
+</body>
+</html>
